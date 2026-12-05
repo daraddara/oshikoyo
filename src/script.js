@@ -2,7 +2,7 @@
  * おしこよ (Oshikoyo) ロジック & アプリケーション
  */
 
-const APP_VERSION = 'v1.4.0';
+const APP_VERSION = 'v1.3.1';
 
 // --- Delete All Data Shared Handlers ---
 
