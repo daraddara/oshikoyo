@@ -7688,6 +7688,11 @@ function renderThemeGroupBar() {
     bar.style.display = 'flex';
     bar.innerHTML = '';
 
+    const label = document.createElement('span');
+    label.className = 'group-bar-label';
+    label.textContent = 'グループ';
+    bar.appendChild(label);
+
     const allChip = document.createElement('button');
     allChip.type = 'button';
     allChip.className = 'img-filter-chip group-chip' + (activeGroup === null ? ' active' : '');
