@@ -507,4 +507,99 @@ test.describe('テーマ管理', () => {
         });
         expect(keys).toEqual([1]);
     });
+
+    // ----------------------------------------------------------
+    // グループ絞り込み
+    // ----------------------------------------------------------
+    const OSHI_C = {
+        id: 'os_c', name: 'キャロル', color: '#0000ff', tags: [], group: 'グループA',
+        memorial_dates: [{ type_id: 'bday', date: '1/15', is_annual: true }],
+    };
+    const GROUP_SETTINGS = {
+        ...BASE_SETTINGS,
+        oshiList: [
+            { ...OSHI_A, group: 'グループA' },
+            { ...OSHI_B, group: 'グループB' },
+            OSHI_C,
+        ],
+        themes: [{ id: 'th1', name: 'チームA', color: '#f472b6', oshiIds: ['os_a', 'os_b', 'os_c'] }],
+    };
+
+    test('グループ絞り込み: テーマ選択時にグループバーが表示されカレンダーが絞られること', async ({ page }) => {
+        await openApp(page, GROUP_SETTINGS);
+
+        // テーマ未選択ではグループバーは非表示
+        await expect(page.locator('#themeGroupBar')).not.toBeVisible();
+
+        await page.locator('#focusFilterBar button', { hasText: 'チームA' }).click();
+
+        // グループバーが表示され、テーマ内のグループが列挙される
+        const groupBar = page.locator('#themeGroupBar');
+        await expect(groupBar).toBeVisible();
+        await expect(groupBar).toContainText('すべて');
+        await expect(groupBar).toContainText('グループA');
+        await expect(groupBar).toContainText('グループB');
+
+        const wrapper = page.locator('#calendarWrapper');
+        await expect(wrapper).toContainText('アリス');
+        await expect(wrapper).toContainText('ボブ');
+        await expect(wrapper).toContainText('キャロル');
+
+        // グループAを選ぶとグループBのボブだけが消える
+        await groupBar.locator('button', { hasText: 'グループA' }).click();
+        await expect(wrapper).toContainText('アリス');
+        await expect(wrapper).toContainText('キャロル');
+        await expect(wrapper).not.toContainText('ボブ');
+
+        // グループバーの「すべて」で戻る
+        await groupBar.locator('button', { hasText: 'すべて' }).click();
+        await expect(wrapper).toContainText('ボブ');
+    });
+
+    test('グループ絞り込み: グループのないテーマではグループバーが出ないこと', async ({ page }) => {
+        await openApp(page, {
+            ...BASE_SETTINGS,
+            themes: [{ id: 'th1', name: 'チームA', color: '#f472b6', oshiIds: ['os_a', 'os_b'] }],
+        });
+
+        await page.locator('#focusFilterBar button', { hasText: 'チームA' }).click();
+        await expect(page.locator('#calendarWrapper')).toContainText('アリス');
+        await expect(page.locator('#themeGroupBar')).not.toBeVisible();
+    });
+
+    test('グループ絞り込み: テーマを切り替えるとグループ選択がリセットされること', async ({ page }) => {
+        await openApp(page, GROUP_SETTINGS);
+
+        await page.locator('#focusFilterBar button', { hasText: 'チームA' }).click();
+        await page.locator('#themeGroupBar button', { hasText: 'グループA' }).click();
+        await expect(page.locator('#calendarWrapper')).not.toContainText('ボブ');
+
+        // テーマを「すべて」に戻すとグループバーが消え、選択も解除される
+        await page.locator('#focusFilterBar button', { hasText: 'すべて' }).click();
+        await expect(page.locator('#themeGroupBar')).not.toBeVisible();
+        const savedGroup = await page.evaluate(() =>
+            JSON.parse(window.localStorage.getItem('oshikoyo_settings')).activeThemeGroup);
+        expect(savedGroup).toBeNull();
+
+        // テーマを選び直してもグループ絞り込みは適用されていない
+        await page.locator('#focusFilterBar button', { hasText: 'チームA' }).click();
+        await expect(page.locator('#calendarWrapper')).toContainText('ボブ');
+        await expect(page.locator('#themeGroupBar button.active')).toHaveText('すべて');
+    });
+
+    test('グループ絞り込み: 選択状態がリロード後も保持されること', async ({ page }) => {
+        await openApp(page, GROUP_SETTINGS);
+
+        await page.locator('#focusFilterBar button', { hasText: 'チームA' }).click();
+        await page.locator('#themeGroupBar button', { hasText: 'グループB' }).click();
+        await expect(page.locator('#calendarWrapper')).not.toContainText('アリス');
+
+        await page.reload();
+        await page.waitForLoadState('networkidle');
+
+        await expect(page.locator('#themeGroupBar button.active')).toHaveText('グループB');
+        await expect(page.locator('#calendarWrapper')).toContainText('ボブ');
+        await expect(page.locator('#calendarWrapper')).not.toContainText('アリス');
+        await expect(page.locator('#calendarWrapper')).not.toContainText('キャロル');
+    });
 });

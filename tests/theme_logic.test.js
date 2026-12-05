@@ -40,7 +40,8 @@ function makeThemeLogic(mockAppSettings) {
         ${themeCode}
         return {
             generateEntityId, ensureOshiIds, normalizeThemes, getThemes, getActiveTheme,
-            isOshiInTheme, getThemeOshis, getThemeTagSet, getVisibleOshiList,
+            isOshiInTheme, getThemeOshis, getThemeGroups, getActiveThemeGroup,
+            getThemeTagSet, getThemeGroupTagSet, getVisibleOshiList,
             getThemeIdsForOshi, setThemesForOshi, removeOshiFromThemes,
             getUniqueThemeName, migrateGroupsToThemes, computeThemeStorage, formatBytes,
             THEME_DEFAULT_COLOR, THEME_NAME_MAX,
@@ -187,16 +188,111 @@ describe('テーマによる推しの絞り込み', () => {
         expect(isOshiInTheme({ name: 'ID無し' }, settings.themes[0])).toBe(false);
     });
 
-    it('getThemeTagSet は推し名とタグの和集合を返す', () => {
+    it('getThemeTagSet はテーマ名と推し名とタグの和集合を返す', () => {
         const { getThemeTagSet } = makeThemeLogic(settings);
         const tags = getThemeTagSet(settings.themes[0]);
-        expect([...tags].sort()).toEqual(['A', 'C', 'ライブ', '衣装'].sort());
+        expect([...tags].sort()).toEqual(['T1', 'A', 'C', 'ライブ', '衣装'].sort());
     });
 
     it('1人の推しが複数テーマに所属できる（多対多）', () => {
         settings.themes[1].oshiIds.push('os1');
         const { getThemeIdsForOshi } = makeThemeLogic(settings);
         expect(getThemeIdsForOshi('os1').sort()).toEqual(['th1', 'th2']);
+    });
+});
+
+// ---------- グループ絞り込み ----------
+
+describe('グループ絞り込み（テーマ名・グループ名の照合キー化）', () => {
+    let settings;
+
+    beforeEach(() => {
+        settings = {
+            oshiList: [
+                { id: 'os1', name: 'アリス', tags: ['ライブ'], group: '組織A' },
+                { id: 'os2', name: 'ボブ', tags: [], group: '組織B' },
+                { id: 'os3', name: 'キャロル', tags: [], group: '組織A' },
+                { id: 'os4', name: 'ダン', tags: [], group: '組織C' },
+                { id: 'os5', name: 'イヴ', tags: [], group: '' },
+            ],
+            themes: [
+                { id: 'th1', name: '作品X', color: '#f472b6', oshiIds: ['os1', 'os2', 'os3', 'os5'] },
+                { id: 'th2', name: '作品Y', color: '#60a5fa', oshiIds: ['os4'] },
+            ],
+            activeThemeId: null,
+            activeThemeGroup: null,
+        };
+    });
+
+    it('getThemeTagSet にテーマ名と所属推しのグループ名が含まれる', () => {
+        const { getThemeTagSet } = makeThemeLogic(settings);
+        const tags = getThemeTagSet(settings.themes[0]);
+        expect(tags.has('作品X')).toBe(true);   // テーマ名
+        expect(tags.has('組織A')).toBe(true);   // 所属推しのグループ
+        expect(tags.has('組織B')).toBe(true);
+        expect(tags.has('アリス')).toBe(true);  // 推し名
+        expect(tags.has('ライブ')).toBe(true);  // 推しタグ
+    });
+
+    it('getThemeTagSet にテーマ外の推しのグループ名は含まれない', () => {
+        const { getThemeTagSet } = makeThemeLogic(settings);
+        const tags = getThemeTagSet(settings.themes[0]);
+        expect(tags.has('組織C')).toBe(false);  // ダン（テーマ外）のグループ
+        expect(tags.has('ダン')).toBe(false);
+        expect(tags.has('')).toBe(false);       // 空欄グループは含めない
+    });
+
+    it('getThemeGroups は出現順・重複なしでグループ名を返す', () => {
+        const { getThemeGroups } = makeThemeLogic(settings);
+        expect(getThemeGroups(settings.themes[0])).toEqual(['組織A', '組織B']);
+        expect(getThemeGroups(settings.themes[1])).toEqual(['組織C']);
+    });
+
+    it('グループを持つ推しがいないテーマでは空配列を返す', () => {
+        settings.themes[0].oshiIds = ['os5'];
+        const { getThemeGroups } = makeThemeLogic(settings);
+        expect(getThemeGroups(settings.themes[0])).toEqual([]);
+    });
+
+    it('getActiveThemeGroup はテーマ未選択なら null を返す', () => {
+        settings.activeThemeGroup = '組織A';
+        const { getActiveThemeGroup } = makeThemeLogic(settings);
+        expect(getActiveThemeGroup()).toBeNull();
+    });
+
+    it('getActiveThemeGroup はテーマ内に実在するグループならその名前を返す', () => {
+        settings.activeThemeId = 'th1';
+        settings.activeThemeGroup = '組織A';
+        const { getActiveThemeGroup } = makeThemeLogic(settings);
+        expect(getActiveThemeGroup()).toBe('組織A');
+    });
+
+    it('getActiveThemeGroup はテーマ内に存在しないグループなら null を返す', () => {
+        settings.activeThemeId = 'th1';
+        settings.activeThemeGroup = '組織C';  // 別テーマ側のグループ
+        const { getActiveThemeGroup } = makeThemeLogic(settings);
+        expect(getActiveThemeGroup()).toBeNull();
+    });
+
+    it('getActiveThemeGroup は不正な型・空文字なら null を返す', () => {
+        settings.activeThemeId = 'th1';
+        settings.activeThemeGroup = 42;
+        expect(makeThemeLogic(settings).getActiveThemeGroup()).toBeNull();
+        settings.activeThemeGroup = '';
+        expect(makeThemeLogic(settings).getActiveThemeGroup()).toBeNull();
+    });
+
+    it('getThemeGroupTagSet はグループ名とそのグループの推しの名前・タグを返す', () => {
+        const { getThemeGroupTagSet } = makeThemeLogic(settings);
+        const tags = getThemeGroupTagSet(settings.themes[0], '組織A');
+        expect([...tags].sort()).toEqual(['組織A', 'アリス', 'キャロル', 'ライブ'].sort());
+    });
+
+    it('getThemeGroupTagSet はテーマ外の同グループ推しを含めない', () => {
+        settings.oshiList.push({ id: 'os6', name: 'フランク', tags: [], group: '組織A' });
+        const { getThemeGroupTagSet } = makeThemeLogic(settings);
+        const tags = getThemeGroupTagSet(settings.themes[0], '組織A');
+        expect(tags.has('フランク')).toBe(false);
     });
 });
 

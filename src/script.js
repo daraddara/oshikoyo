@@ -2,7 +2,7 @@
  * おしこよ (Oshikoyo) ロジック & アプリケーション
  */
 
-const APP_VERSION = 'v1.3.1';
+const APP_VERSION = 'v1.3.2';
 
 // --- Delete All Data Shared Handlers ---
 
@@ -88,6 +88,7 @@ const DEFAULT_SETTINGS = {
     // Theme（推しをまとめたデータセット）
     themes: [],                        // [{ id, name, color, oshiIds: string[] }]
     activeThemeId: null,               // string | null — 選択中テーマID
+    activeThemeGroup: null,            // string | null — 選択中テーマ内のグループ絞り込み
     themesMigratedFromGroups: false,   // 旧グループからのテーマ自動生成を実施済みか
 };
 
@@ -1106,9 +1107,12 @@ function renderCalendar(container, year, month) {
 
     // Pre-calculate parsed memorial dates and styles for each oshi
     const activeTheme = getActiveTheme();
+    const activeGroup = getActiveThemeGroup();
     const oshiEventDates = (appSettings.oshiList || []).map(oshi => {
         // テーマ選択中: 所属していない推しは非表示
         if (!isOshiInTheme(oshi, activeTheme)) return null;
+        // グループ選択中: そのグループ以外の推しは非表示
+        if (activeGroup && (oshi.group || '').trim() !== activeGroup) return null;
 
         const textColor = oshi.color ? getContrastColor(oshi.color) : '#333';
         const textShadow = textColor === '#ffffff' ? '0 0 1px rgba(0,0,0,0.3)' : 'none';
@@ -1500,14 +1504,73 @@ function getThemeOshis(theme) {
 }
 
 /**
- * テーマに紐づく画像照合用の文字列集合（推し名＋推しタグ）を返す。
+ * テーマに所属する推しのグループ名一覧を返す（出現順・重複なし）。
+ * 空欄のグループは含めない。
+ * @param {Object|null} theme - 対象テーマ
+ * @returns {Array<string>} グループ名の配列
+ */
+function getThemeGroups(theme) {
+    const seen = new Set();
+    const groups = [];
+    getThemeOshis(theme).forEach(o => {
+        const group = (o.group || '').trim();
+        if (group && !seen.has(group)) {
+            seen.add(group);
+            groups.push(group);
+        }
+    });
+    return groups;
+}
+
+/**
+ * 現在選択中のグループ絞り込みを返す。
+ * テーマ未選択、またはそのテーマに存在しないグループを指している場合は null。
+ * @returns {string|null} グループ名、または null（絞り込みなし）
+ */
+function getActiveThemeGroup() {
+    const theme = getActiveTheme();
+    if (!theme) return null;
+    const group = appSettings.activeThemeGroup;
+    if (typeof group !== 'string' || !group) return null;
+    return getThemeGroups(theme).includes(group) ? group : null;
+}
+
+/**
+ * テーマに紐づく画像照合用の文字列集合を返す。
+ * テーマ名、所属推しの名前・タグ・所属グループを含むため、
+ * テーマ名やグループ名だけをタグ付けした集合写真なども一致する。
  * @param {Object|null} theme - 対象テーマ
  * @returns {Set<string>} 照合用タグ集合
  */
 function getThemeTagSet(theme) {
-    return new Set(
-        getThemeOshis(theme).flatMap(o => [o.name, ...(o.tags || [])].filter(Boolean))
-    );
+    const tags = new Set();
+    if (theme && theme.name) tags.add(theme.name);
+    getThemeOshis(theme).forEach(o => {
+        if (o.name) tags.add(o.name);
+        (o.tags || []).forEach(t => { if (t) tags.add(t); });
+        const group = (o.group || '').trim();
+        if (group) tags.add(group);
+    });
+    return tags;
+}
+
+/**
+ * テーマ内のグループに紐づく画像照合用の文字列集合を返す。
+ * グループ名と、そのグループに属する推し（テーマ所属内）の名前・タグを含む。
+ * @param {Object|null} theme - 対象テーマ
+ * @param {string|null} group - グループ名
+ * @returns {Set<string>} 照合用タグ集合
+ */
+function getThemeGroupTagSet(theme, group) {
+    const tags = new Set();
+    if (group) tags.add(group);
+    getThemeOshis(theme)
+        .filter(o => (o.group || '').trim() === group)
+        .forEach(o => {
+            if (o.name) tags.add(o.name);
+            (o.tags || []).forEach(t => { if (t) tags.add(t); });
+        });
+    return tags;
 }
 
 /**
@@ -1698,7 +1761,18 @@ function getEffectiveImagePool(orderedKeys) {
     if (activeTheme) {
         const themeTags = getThemeTagSet(activeTheme);
         const filtered = pool.filter(id => getImageTags(id).some(t => themeTags.has(t)));
-        if (filtered.length > 0) return filtered;
+        if (filtered.length > 0) {
+            // Step 3: グループフィルター（テーマフィルターの上に重ねる）
+            const activeGroup = getActiveThemeGroup();
+            if (activeGroup) {
+                const groupTags = getThemeGroupTagSet(activeTheme, activeGroup);
+                const groupFiltered = filtered.filter(id =>
+                    getImageTags(id).some(t => groupTags.has(t)));
+                if (groupFiltered.length > 0) return groupFiltered;
+                // マッチなしはフォールバック（グループフィルターのみ無視）
+            }
+            return filtered;
+        }
         // マッチなしはフォールバック（テーマフィルター無視）
     }
 
@@ -2713,7 +2787,10 @@ async function deleteThemeById(themeId) {
     if (!ok) return;
 
     appSettings.themes = getThemes().filter(t => t.id !== themeId);
-    if (appSettings.activeThemeId === themeId) appSettings.activeThemeId = null;
+    if (appSettings.activeThemeId === themeId) {
+        appSettings.activeThemeId = null;
+        appSettings.activeThemeGroup = null;
+    }
     saveSettingsSilently();
     renderThemeManagerList();
     updateView();
@@ -4289,6 +4366,14 @@ function validateImportedSettings(data) {
     validated.themes = normalizeThemes(data.themes, validated.oshiList);
     validated.activeThemeId = validated.themes.some(t => t.id === data.activeThemeId)
         ? data.activeThemeId : null;
+    // グループ絞り込みは、選択中テーマ内に実在するグループの場合のみ引き継ぐ
+    validated.activeThemeGroup = null;
+    if (validated.activeThemeId && typeof data.activeThemeGroup === 'string' && data.activeThemeGroup) {
+        const theme = validated.themes.find(t => t.id === validated.activeThemeId);
+        const groupExists = theme && validated.oshiList.some(o =>
+            theme.oshiIds.includes(o.id) && (o.group || '').trim() === data.activeThemeGroup);
+        if (groupExists) validated.activeThemeGroup = data.activeThemeGroup;
+    }
     validated.themesMigratedFromGroups = data.themesMigratedFromGroups === true;
 
     // Validate event_types
@@ -5575,6 +5660,8 @@ function loadSettings() {
                 !appSettings.themes.some(t => t.id === appSettings.activeThemeId)) {
                 appSettings.activeThemeId = null;
             }
+            // グループ絞り込みがテーマ未選択・存在しないグループを指す場合は解除する
+            appSettings.activeThemeGroup = getActiveThemeGroup();
             if (!appSettings.imageCompressMode ||
                 !['off', 'standard', 'aggressive'].includes(appSettings.imageCompressMode)) {
                 appSettings.imageCompressMode = 'standard';
@@ -7470,6 +7557,7 @@ function renderThemeBar() {
     if (themes.length === 0) {
         bar.style.display = 'none';
         bar.innerHTML = '';
+        renderThemeGroupBar();
         return;
     }
 
@@ -7494,6 +7582,7 @@ function renderThemeBar() {
     allChip.textContent = 'すべて';
     allChip.addEventListener('click', () => {
         appSettings.activeThemeId = null;
+        appSettings.activeThemeGroup = null;
         filterBarExpanded = false;
         saveSettingsSilently();
         updateView();
@@ -7524,6 +7613,8 @@ function renderThemeBar() {
 
         chip.addEventListener('click', () => {
             appSettings.activeThemeId = isActive ? null : theme.id;
+            // テーマを切り替えたらグループ絞り込みはリセットする
+            appSettings.activeThemeGroup = null;
             saveSettingsSilently();
             updateView();
         });
@@ -7552,6 +7643,62 @@ function renderThemeBar() {
         }
         bar.appendChild(toggleBtn);
     }
+
+    renderThemeGroupBar();
+}
+
+/**
+ * テーマバー2段目のグループ絞り込みチップバーを描画する。
+ * テーマ選択中、かつそのテーマの所属推しにグループが存在する場合のみ表示する。
+ * @returns {void}
+ */
+function renderThemeGroupBar() {
+    const bar = document.getElementById('themeGroupBar');
+    if (!bar) return;
+
+    const theme = getActiveTheme();
+    const groups = theme ? getThemeGroups(theme) : [];
+
+    if (!theme || groups.length === 0) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+        return;
+    }
+
+    // 選択中グループがこのテーマに存在しなくなっていたら解除する
+    if (appSettings.activeThemeGroup !== null &&
+        !groups.includes(appSettings.activeThemeGroup)) {
+        appSettings.activeThemeGroup = null;
+    }
+    const activeGroup = appSettings.activeThemeGroup;
+
+    bar.style.display = 'flex';
+    bar.innerHTML = '';
+
+    const allChip = document.createElement('button');
+    allChip.type = 'button';
+    allChip.className = 'img-filter-chip group-chip' + (activeGroup === null ? ' active' : '');
+    allChip.textContent = 'すべて';
+    allChip.addEventListener('click', () => {
+        appSettings.activeThemeGroup = null;
+        saveSettingsSilently();
+        updateView();
+    });
+    bar.appendChild(allChip);
+
+    groups.forEach(group => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        const isActive = activeGroup === group;
+        chip.className = 'img-filter-chip group-chip' + (isActive ? ' active' : '');
+        chip.textContent = group;
+        chip.addEventListener('click', () => {
+            appSettings.activeThemeGroup = isActive ? null : group;
+            saveSettingsSilently();
+            updateView();
+        });
+        bar.appendChild(chip);
+    });
 }
 
 function resetToTodayMedia() {

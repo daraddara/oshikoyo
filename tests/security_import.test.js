@@ -105,7 +105,7 @@ describe('Security: Import Settings Validation', () => {
             group: '',
             avatar: null,
         });
-        const { oshiList, themes, activeThemeId, themesMigratedFromGroups, ...rest } = result;
+        const { oshiList, themes, activeThemeId, activeThemeGroup, themesMigratedFromGroups, ...rest } = result;
         expect(rest).toEqual({
             startOfWeek: input.startOfWeek,
             monthCount: input.monthCount,
@@ -118,6 +118,7 @@ describe('Security: Import Settings Validation', () => {
         });
         expect(themes).toEqual([]);
         expect(activeThemeId).toBeNull();
+        expect(activeThemeGroup).toBeNull();
         expect(themesMigratedFromGroups).toBe(false);
     });
 
@@ -143,6 +144,36 @@ describe('Security: Import Settings Validation', () => {
             activeThemeId: 'th_missing',
         });
         expect(result.activeThemeId).toBeNull();
+    });
+
+    it('選択中テーマ内に実在する activeThemeGroup は保持する', () => {
+        const result = validateImportedSettings({
+            oshiList: [{ id: 'os1', name: 'A', color: '#ff0000', memorial_dates: [], tags: [], group: '組織A' }],
+            themes: [{ id: 'th1', name: 'テーマ1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeThemeId: 'th1',
+            activeThemeGroup: '組織A',
+        });
+        expect(result.activeThemeGroup).toBe('組織A');
+    });
+
+    it('テーマ内に存在しない activeThemeGroup は null に落とす', () => {
+        const result = validateImportedSettings({
+            oshiList: [{ id: 'os1', name: 'A', color: '#ff0000', memorial_dates: [], tags: [], group: '組織A' }],
+            themes: [{ id: 'th1', name: 'テーマ1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeThemeId: 'th1',
+            activeThemeGroup: '組織Z',
+        });
+        expect(result.activeThemeGroup).toBeNull();
+    });
+
+    it('テーマ未選択なら activeThemeGroup は null に落とす', () => {
+        const result = validateImportedSettings({
+            oshiList: [{ id: 'os1', name: 'A', color: '#ff0000', memorial_dates: [], tags: [], group: '組織A' }],
+            themes: [{ id: 'th1', name: 'テーマ1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeThemeId: null,
+            activeThemeGroup: '組織A',
+        });
+        expect(result.activeThemeGroup).toBeNull();
     });
 
     it('should strip deprecated fanArtTag and emit tags array', () => {

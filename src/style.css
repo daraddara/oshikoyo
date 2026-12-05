@@ -5428,6 +5428,27 @@ body.is-mobile-ui .focus-filter-bar {
     justify-content: flex-start;
 }
 
+/* テーマバー2段目: グループ絞り込み */
+.theme-group-bar {
+    padding-top: 2px;
+    background: rgba(0, 0, 0, 0.03);
+}
+
+.img-filter-chip.group-chip {
+    font-size: 11px;
+    padding: 2px 10px;
+    opacity: 0.85;
+}
+
+.img-filter-chip.group-chip.active {
+    opacity: 1;
+}
+
+/* 没入オーバーレイの強制表示でも、空のグループバーは出さない */
+body.is-immersive.show-overlay .theme-group-bar:empty {
+    display: none !important;
+}
+
 .filter-expand-btn {
     font-size: 11px;
     padding: 3px 10px;

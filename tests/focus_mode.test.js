@@ -38,6 +38,7 @@ const DEFAULT_SETTINGS_BASE = {
     activeFilter: null,
     themes: [],
     activeThemeId: null,
+    activeThemeGroup: null,
     themesMigratedFromGroups: false,
 };
 
@@ -103,6 +104,53 @@ describe('loadSettings マイグレーション — group / activeFilter', () =>
         });
         loadSettings();
         expect(getAppSettings().activeFilter).toBe('グループB');
+    });
+
+    it('activeThemeGroup がテーマ内に実在するグループなら保持される', () => {
+        const { loadSettings, getAppSettings } = makeLoadSettings({
+            oshiList: [{ id: 'os1', name: 'A', tags: [], group: '組織A' }],
+            themes: [{ id: 'th1', name: 'T1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeThemeId: 'th1',
+            activeThemeGroup: '組織A',
+            themesMigratedFromGroups: true,
+        });
+        loadSettings();
+        expect(getAppSettings().activeThemeGroup).toBe('組織A');
+    });
+
+    it('activeThemeGroup がテーマ内に存在しないグループなら null に戻す', () => {
+        const { loadSettings, getAppSettings } = makeLoadSettings({
+            oshiList: [{ id: 'os1', name: 'A', tags: [], group: '組織A' }],
+            themes: [{ id: 'th1', name: 'T1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeThemeId: 'th1',
+            activeThemeGroup: '組織Z',
+            themesMigratedFromGroups: true,
+        });
+        loadSettings();
+        expect(getAppSettings().activeThemeGroup).toBeNull();
+    });
+
+    it('テーマ未選択なら activeThemeGroup は null に戻す', () => {
+        const { loadSettings, getAppSettings } = makeLoadSettings({
+            oshiList: [{ id: 'os1', name: 'A', tags: [], group: '組織A' }],
+            themes: [{ id: 'th1', name: 'T1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeThemeId: null,
+            activeThemeGroup: '組織A',
+            themesMigratedFromGroups: true,
+        });
+        loadSettings();
+        expect(getAppSettings().activeThemeGroup).toBeNull();
+    });
+
+    it('activeThemeGroup がない古いデータでは null になる', () => {
+        const { loadSettings, getAppSettings } = makeLoadSettings({
+            oshiList: [{ id: 'os1', name: 'A', tags: [], group: '組織A' }],
+            themes: [{ id: 'th1', name: 'T1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeThemeId: 'th1',
+            themesMigratedFromGroups: true,
+        });
+        loadSettings();
+        expect(getAppSettings().activeThemeGroup).toBeNull();
     });
 });
 
@@ -207,5 +255,93 @@ describe('getEffectiveImagePool — テーマフィルター', () => {
             activeThemeId: 'th1',
         });
         expect(getEffectiveImagePool([1, 2, 3])).toEqual([1]);
+    });
+
+    it('テーマ名だけをタグ付けした画像もテーマフィルターに一致する', () => {
+        vi.setSystemTime(new Date('2026-03-21'));
+        const { getEffectiveImagePool } = makeFocusMode({
+            oshiList: [{ id: 'os1', name: 'A', tags: [], group: '', memorial_dates: [] }],
+            localImageMeta: { 1: { tags: ['T1'] }, 2: { tags: ['X'] } },
+            themes: [{ id: 'th1', name: 'T1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeThemeId: 'th1',
+        });
+        expect(getEffectiveImagePool([1, 2])).toEqual([1]);
+    });
+
+    it('グループ名だけをタグ付けした画像もテーマフィルターに一致する', () => {
+        vi.setSystemTime(new Date('2026-03-21'));
+        const { getEffectiveImagePool } = makeFocusMode({
+            oshiList: [{ id: 'os1', name: 'A', tags: [], group: '組織A', memorial_dates: [] }],
+            localImageMeta: { 1: { tags: ['組織A'] }, 2: { tags: ['X'] } },
+            themes: [{ id: 'th1', name: 'T1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeThemeId: 'th1',
+        });
+        expect(getEffectiveImagePool([1, 2])).toEqual([1]);
+    });
+});
+
+// ---------- getEffectiveImagePool (グループフィルター) ----------
+
+describe('getEffectiveImagePool — グループフィルター', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+    const baseSettings = (overrides = {}) => ({
+        oshiList: [
+            { id: 'os1', name: 'アリス', tags: [], group: '組織A', memorial_dates: [] },
+            { id: 'os2', name: 'ボブ', tags: [], group: '組織B', memorial_dates: [] },
+            { id: 'os3', name: 'キャロル', tags: [], group: '組織A', memorial_dates: [] },
+        ],
+        localImageMeta: {
+            1: { tags: ['アリス'] },   // 組織A の推し
+            2: { tags: ['ボブ'] },     // 組織B の推し
+            3: { tags: ['組織A'] },    // グループ名タグ
+            4: { tags: ['作品X'] },    // テーマ名タグ（グループには属さない）
+            5: { tags: ['無関係'] },
+        },
+        themes: [{ id: 'th1', name: '作品X', color: '#f472b6', oshiIds: ['os1', 'os2', 'os3'] }],
+        activeThemeId: 'th1',
+        activeThemeGroup: null,
+        ...overrides,
+    });
+
+    it('グループ未選択ならテーマフィルターのみが働く', () => {
+        vi.setSystemTime(new Date('2026-03-21'));
+        const { getEffectiveImagePool } = makeFocusMode(baseSettings());
+        expect(getEffectiveImagePool([1, 2, 3, 4, 5])).toEqual([1, 2, 3, 4]);
+    });
+
+    it('グループ選択中はそのグループの推しとグループ名タグの画像に絞る', () => {
+        vi.setSystemTime(new Date('2026-03-21'));
+        const { getEffectiveImagePool } = makeFocusMode(baseSettings({ activeThemeGroup: '組織A' }));
+        // 画像4（テーマ名タグのみ）はグループ絞り込みで除外される
+        expect(getEffectiveImagePool([1, 2, 3, 4, 5])).toEqual([1, 3]);
+    });
+
+    it('グループに一致する画像がなければグループフィルターだけ無視する', () => {
+        vi.setSystemTime(new Date('2026-03-21'));
+        const settings = baseSettings({ activeThemeGroup: '組織B' });
+        settings.localImageMeta = {
+            1: { tags: ['アリス'] },
+            4: { tags: ['作品X'] },
+        };
+        const { getEffectiveImagePool } = makeFocusMode(settings);
+        // テーマフィルター結果 [1, 4] にフォールバックする
+        expect(getEffectiveImagePool([1, 4])).toEqual([1, 4]);
+    });
+
+    it('テーマ未選択ならグループが設定されていても絞り込まない', () => {
+        vi.setSystemTime(new Date('2026-03-21'));
+        const { getEffectiveImagePool } = makeFocusMode(baseSettings({
+            activeThemeId: null,
+            activeThemeGroup: '組織A',
+        }));
+        expect(getEffectiveImagePool([1, 2, 3, 4, 5])).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it('テーマ内に存在しないグループが設定されていても絞り込まない', () => {
+        vi.setSystemTime(new Date('2026-03-21'));
+        const { getEffectiveImagePool } = makeFocusMode(baseSettings({ activeThemeGroup: '組織Z' }));
+        expect(getEffectiveImagePool([1, 2, 3, 4, 5])).toEqual([1, 2, 3, 4]);
     });
 });
