@@ -2790,6 +2790,7 @@ async function deleteThemeById(themeId) {
     if (appSettings.activeThemeId === themeId) {
         appSettings.activeThemeId = null;
         appSettings.activeThemeGroup = null;
+        groupBarExpanded = false;
     }
     saveSettingsSilently();
     renderThemeManagerList();
@@ -7542,6 +7543,7 @@ function updateTickerBar() {
 // --- Theme Bar ---
 
 let filterBarExpanded = false;
+let groupBarExpanded = false;
 
 /**
  * カレンダー上部のテーマ切替チップバーを描画する。
@@ -7584,6 +7586,7 @@ function renderThemeBar() {
         appSettings.activeThemeId = null;
         appSettings.activeThemeGroup = null;
         filterBarExpanded = false;
+        groupBarExpanded = false;
         saveSettingsSilently();
         updateView();
     });
@@ -7615,6 +7618,7 @@ function renderThemeBar() {
             appSettings.activeThemeId = isActive ? null : theme.id;
             // テーマを切り替えたらグループ絞り込みはリセットする
             appSettings.activeThemeGroup = null;
+            groupBarExpanded = false;
             saveSettingsSilently();
             updateView();
         });
@@ -7672,6 +7676,15 @@ function renderThemeGroupBar() {
     }
     const activeGroup = appSettings.activeThemeGroup;
 
+    // テーマバー（1段目）と同じ折りたたみ方式
+    const threshold = document.body.classList.contains('is-mobile-ui') ? 3 : 5;
+    const needsTruncation = groups.length > threshold;
+
+    // 選択中グループが閾値圏外にある場合は強制展開
+    if (needsTruncation && activeGroup !== null && groups.indexOf(activeGroup) >= threshold) {
+        groupBarExpanded = true;
+    }
+
     bar.style.display = 'flex';
     bar.innerHTML = '';
 
@@ -7686,7 +7699,9 @@ function renderThemeGroupBar() {
     });
     bar.appendChild(allChip);
 
-    groups.forEach(group => {
+    const visibleGroups = (needsTruncation && !groupBarExpanded) ? groups.slice(0, threshold) : groups;
+
+    visibleGroups.forEach(group => {
         const chip = document.createElement('button');
         chip.type = 'button';
         const isActive = activeGroup === group;
@@ -7699,6 +7714,29 @@ function renderThemeGroupBar() {
         });
         bar.appendChild(chip);
     });
+
+    if (needsTruncation) {
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'filter-expand-btn';
+        if (groupBarExpanded) {
+            toggleBtn.textContent = '▲';
+            toggleBtn.setAttribute('aria-label', '折りたたむ');
+            toggleBtn.addEventListener('click', () => {
+                groupBarExpanded = false;
+                renderThemeGroupBar();
+            });
+        } else {
+            const hiddenCount = groups.length - threshold;
+            toggleBtn.textContent = `+${hiddenCount} ▼`;
+            toggleBtn.setAttribute('aria-label', `他${hiddenCount}件を表示`);
+            toggleBtn.addEventListener('click', () => {
+                groupBarExpanded = true;
+                renderThemeGroupBar();
+            });
+        }
+        bar.appendChild(toggleBtn);
+    }
 }
 
 function resetToTodayMedia() {
