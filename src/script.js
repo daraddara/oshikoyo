@@ -2,7 +2,7 @@
  * おしこよ (Oshikoyo) ロジック & アプリケーション
  */
 
-const APP_VERSION = 'v1.3.0';
+const APP_VERSION = 'v1.3.1';
 
 // --- Delete All Data Shared Handlers ---
 
@@ -2535,14 +2535,6 @@ async function updateThemeStorageLabels() {
                     : `画像${stat.imageCount}枚 · ${formatBytes(stat.totalBytes)}`
                       + (stat.exclusiveKeys.length > 0 ? `（専有 ${formatBytes(stat.exclusiveBytes)}）` : '（すべて共有）');
             }
-            // 専有画像がなければ降ろせるものがないため無効化
-            const detachBtn = row.querySelector('.theme-row__detach');
-            if (detachBtn) {
-                detachBtn.disabled = stat.exclusiveKeys.length === 0;
-                detachBtn.title = stat.exclusiveKeys.length === 0
-                    ? '端末から降ろせる専有画像がありません（他テーマと共有中の画像は削除しません）'
-                    : `${stat.exclusiveKeys.length}枚（${formatBytes(stat.exclusiveBytes)}）を書き出して端末から削除します`;
-            }
         });
     } catch (e) {
         console.error('テーマ使用量の集計に失敗しました', e);
@@ -2596,15 +2588,8 @@ function renderThemeManagerList() {
         const exportBtn = document.createElement('button');
         exportBtn.type = 'button';
         exportBtn.className = 'btn-secondary btn-sm';
-        exportBtn.textContent = '📤 書き出し';
+        exportBtn.textContent = '📤 エクスポート';
         exportBtn.addEventListener('click', () => showThemeExportDialog(theme.id));
-
-        const detachBtn = document.createElement('button');
-        detachBtn.type = 'button';
-        detachBtn.className = 'btn-secondary btn-sm theme-row__detach';
-        detachBtn.textContent = '📦 降ろす';
-        detachBtn.disabled = true;  // 集計完了後に有効化
-        detachBtn.addEventListener('click', () => detachTheme(theme.id));
 
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
@@ -2613,7 +2598,7 @@ function renderThemeManagerList() {
         delBtn.setAttribute('aria-label', `テーマ「${theme.name}」を削除`);
         delBtn.addEventListener('click', () => deleteThemeById(theme.id));
 
-        actions.append(editBtn, exportBtn, detachBtn, delBtn);
+        actions.append(editBtn, exportBtn, delBtn);
         row.append(info, actions);
         list.appendChild(row);
     });
@@ -2764,14 +2749,28 @@ function buildThemeExportData(theme) {
 }
 
 /**
- * テーマのエクスポート形式（JSON / 画像込みgz）を選択するダイアログを表示する。
+ * テーマのエクスポートダイアログを表示する。
+ * 形式（JSON / 画像込みgz）を選択してから実行する。画像込み形式では、
+ * エクスポート後に専有画像をアプリ内から削除することも選べる。
  * @param {string} themeId - 対象テーマの ID
- * @returns {void}
+ * @returns {Promise<void>}
  */
-function showThemeExportDialog(themeId) {
+async function showThemeExportDialog(themeId) {
     const theme = getThemes().find(t => t.id === themeId);
     if (!theme) return;
     const count = theme.oshiIds.length;
+
+    // 専有画像の集計（削除チェックボックスの表示・可否に使う）
+    let stat = null;
+    try {
+        const sizeMap = await localImageDB.getAllSizes();
+        stat = computeThemeStorage(theme, sizeMap, [...sizeMap.keys()]);
+    } catch (e) {
+        console.error('テーマ使用量の集計に失敗しました', e);
+    }
+    const exclusiveCount = stat ? stat.exclusiveKeys.length : 0;
+    const exclusiveBytes = stat ? stat.exclusiveBytes : 0;
+    const sharedCount = stat ? stat.imageCount - exclusiveCount : 0;
 
     const dlg = document.createElement('dialog');
     dlg.className = 'settings-modal';
@@ -2779,22 +2778,30 @@ function showThemeExportDialog(themeId) {
     dlg.style.padding = '0';
     dlg.innerHTML = `
         <div style="padding:24px;min-width:320px;max-width:440px;width:90vw;box-sizing:border-box;background:var(--bg-color);border-radius:var(--border-radius)">
-            <h3 style="margin:0 0 8px;font-size:1rem">テーマ「${escapeHTML(theme.name)}」を書き出す</h3>
-            <p style="margin:0 0 20px;font-size:0.88rem;color:var(--text-secondary)">${count}人の推しデータを書き出します。</p>
-            <div style="display:flex;gap:12px;margin-bottom:20px">
-                <button type="button" id="themeExportJson" style="flex:1;padding:12px 8px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:center">
+            <h3 style="margin:0 0 8px;font-size:1rem">テーマ「${escapeHTML(theme.name)}」をエクスポート</h3>
+            <p style="margin:0 0 20px;font-size:0.88rem;color:var(--text-secondary)">${count}人の推しデータをエクスポートします。</p>
+            <div style="display:flex;gap:12px;margin-bottom:16px">
+                <button type="button" id="themeExportJson" class="theme-export-card" style="flex:1;padding:12px 8px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:center">
                     <div style="font-size:1.2rem;margin-bottom:4px">📄</div>
                     <div style="font-weight:600;font-size:0.9rem;margin-bottom:4px">JSON形式</div>
                     <div style="font-size:0.75rem;color:var(--text-secondary)">推し・記念日・タグ<br>（軽量・共有向け）</div>
                 </button>
-                <button type="button" id="themeExportGz" style="flex:1;padding:12px 8px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:center">
+                <button type="button" id="themeExportGz" class="theme-export-card" style="flex:1;padding:12px 8px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:center">
                     <div style="font-size:1.2rem;margin-bottom:4px">🗜️</div>
                     <div style="font-weight:600;font-size:0.9rem;margin-bottom:4px">画像込み (.json.gz)</div>
-                    <div style="font-size:0.75rem;color:var(--text-secondary)">タグが一致する画像も<br>まとめて書き出し</div>
+                    <div style="font-size:0.75rem;color:var(--text-secondary)">タグが一致する画像も<br>まとめてエクスポート</div>
                 </button>
             </div>
-            <div style="display:flex;justify-content:flex-end">
+            <div style="margin-bottom:20px">
+                <label id="themeExportDeleteLabel" style="display:flex;gap:8px;align-items:flex-start;font-size:0.85rem;cursor:pointer">
+                    <input type="checkbox" id="themeExportDeleteExclusive" disabled style="margin-top:2px">
+                    <span>エクスポートした専有画像をアプリ内から削除する（${exclusiveCount}枚・${formatBytes(exclusiveBytes)}）</span>
+                </label>
+                <p id="themeExportDeleteNote" style="margin:6px 0 0;font-size:0.75rem;color:var(--text-secondary)"></p>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px">
                 <button type="button" id="themeExportCancel" class="btn-cancel">キャンセル</button>
+                <button type="button" id="themeExportRun" class="btn-primary">エクスポート</button>
             </div>
         </div>
     `;
@@ -2802,13 +2809,62 @@ function showThemeExportDialog(themeId) {
     dlg.showModal();
 
     const close = () => { dlg.close(); dlg.remove(); };
+    const jsonCard = dlg.querySelector('#themeExportJson');
+    const gzCard = dlg.querySelector('#themeExportGz');
+    const deleteCheckbox = dlg.querySelector('#themeExportDeleteExclusive');
+    const deleteLabel = dlg.querySelector('#themeExportDeleteLabel');
+    const deleteNote = dlg.querySelector('#themeExportDeleteNote');
+    let selectedFormat = 'json';
+
+    const applySelection = () => {
+        [jsonCard, gzCard].forEach(card => {
+            const selected = (card === jsonCard) === (selectedFormat === 'json');
+            card.style.border = selected ? '2px solid var(--accent-color)' : '1px solid rgba(0,0,0,0.15)';
+            card.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
+        // 削除は画像込み形式でのみ選べる。専有画像がなければ削除できない
+        const canDelete = selectedFormat === 'gz' && exclusiveCount > 0;
+        deleteCheckbox.disabled = !canDelete;
+        if (!canDelete) deleteCheckbox.checked = false;
+        deleteLabel.style.opacity = canDelete ? '' : '0.5';
+        deleteLabel.style.cursor = canDelete ? 'pointer' : 'default';
+        if (selectedFormat !== 'gz') {
+            deleteNote.textContent = '画像込み形式を選ぶと、専有画像の削除も選べます。';
+        } else if (exclusiveCount === 0) {
+            deleteNote.textContent = '削除できる専有画像はありません。';
+        } else {
+            deleteNote.textContent = 'テーマと推しの情報は残ります。エクスポートしたファイルをインポートすれば画像を元に戻せます。'
+                + (sharedCount > 0 ? `他テーマと共有中の ${sharedCount}枚は削除されません。` : '');
+        }
+    };
+    jsonCard.onclick = () => { selectedFormat = 'json'; applySelection(); };
+    gzCard.onclick = () => { selectedFormat = 'gz'; applySelection(); };
+    applySelection();
+
     dlg.querySelector('#themeExportCancel').onclick = close;
-    dlg.querySelector('#themeExportJson').onclick = () => { close(); exportThemeAsJson(theme); };
-    dlg.querySelector('#themeExportGz').onclick = () => { close(); exportThemeAsPackage(theme); };
+    dlg.querySelector('#themeExportRun').onclick = async () => {
+        const format = selectedFormat;
+        const deleteAfter = deleteCheckbox.checked;
+        close();
+        if (format === 'json') {
+            exportThemeAsJson(theme);
+            return;
+        }
+        try {
+            await exportThemeAsPackage(theme);
+        } catch (e) {
+            console.error(e);
+            showToast('エクスポートに失敗したため、画像の削除を中止しました: ' + e.message, 6000);
+            return;
+        }
+        if (deleteAfter && stat && stat.exclusiveKeys.length > 0) {
+            await deleteThemeExclusiveImages(theme, stat);
+        }
+    };
 }
 
 /**
- * テーマを軽量な JSON ファイルとして書き出す。
+ * テーマを軽量な JSON ファイルとしてエクスポートする。
  * @param {Object} theme - 対象テーマ
  * @returns {void}
  */
@@ -2827,13 +2883,13 @@ function exportThemeAsJson(theme) {
 }
 
 /**
- * テーマを画像込みの gzip パッケージとして書き出す。
+ * テーマを画像込みの gzip パッケージとしてエクスポートする。
  * テーマ所属推しの名前・タグに一致するタグを持つ画像のみを含める。
  * @param {Object} theme - 対象テーマ
  * @returns {Promise<void>}
  */
 async function exportThemeAsPackage(theme) {
-    showToast('テーマを書き出し中...');
+    showToast('テーマをエクスポート中...');
     const data = buildThemeExportData(theme);
     const themeTags = getThemeTagSet(theme);
 
@@ -2874,46 +2930,17 @@ async function exportThemeAsPackage(theme) {
 }
 
 /**
- * テーマの画像を端末から降ろす（書き出してから専有画像を削除する）。
+ * テーマの専有画像をアプリ内から削除する。
  *
  * テーマ定義と推しのデータは軽量なため残す。削除するのはこのテーマだけが
  * 参照している「専有画像」に限り、他テーマと共有中の画像には手を触れない。
- * 書き出しに失敗した場合はデータ喪失を避けるため削除を中止する。
+ * エクスポート成功後にのみ呼び出すこと（呼び出し側で保証する）。
  *
- * @param {string} themeId - 対象テーマの ID
+ * @param {Object} theme - 対象テーマ
+ * @param {Object} stat - computeThemeStorage の集計結果
  * @returns {Promise<void>}
  */
-async function detachTheme(themeId) {
-    const theme = getThemes().find(t => t.id === themeId);
-    if (!theme) return;
-
-    const sizeMap = await localImageDB.getAllSizes();
-    const stat = computeThemeStorage(theme, sizeMap, [...sizeMap.keys()]);
-
-    if (stat.exclusiveKeys.length === 0) {
-        showToast('このテーマが専有している画像はありません。');
-        return;
-    }
-
-    const sharedCount = stat.imageCount - stat.exclusiveKeys.length;
-    const ok = await showConfirmDialog({
-        title: `テーマ「${theme.name}」の画像を端末から降ろしますか？`,
-        sub: `先に画像込みファイル（.json.gz）を書き出し、その後この端末から専有画像 ${stat.exclusiveKeys.length}枚（${formatBytes(stat.exclusiveBytes)}）を削除します。`
-            + (sharedCount > 0 ? `他テーマと共有中の ${sharedCount}枚は削除しません。` : '')
-            + 'テーマと推しの情報は残ります。書き出したファイルを読み込めば画像を元に戻せます。',
-        confirmLabel: '書き出して降ろす',
-        danger: true,
-    });
-    if (!ok) return;
-
-    try {
-        await exportThemeAsPackage(theme);
-    } catch (e) {
-        console.error(e);
-        showToast('書き出しに失敗したため、画像の削除を中止しました: ' + e.message, 6000);
-        return;
-    }
-
+async function deleteThemeExclusiveImages(theme, stat) {
     try {
         await localImageDB.deleteImages(stat.exclusiveKeys);
         const removed = new Set(stat.exclusiveKeys);
@@ -2928,7 +2955,7 @@ async function detachTheme(themeId) {
         renderLocalImageManager();
         updateView();
         showToast(
-            `画像 ${stat.exclusiveKeys.length}枚（${formatBytes(stat.exclusiveBytes)}）を端末から削除しました。書き出したファイルから復元できます。`,
+            `画像 ${stat.exclusiveKeys.length}枚（${formatBytes(stat.exclusiveBytes)}）をアプリ内から削除しました。エクスポートしたファイルから復元できます。`,
             6000
         );
     } catch (e) {

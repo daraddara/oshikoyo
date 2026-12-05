@@ -6655,11 +6655,6 @@ body.is-mobile-ui .mobile-event-empty {
     opacity: 0.85;
 }
 
-.theme-row__detach[disabled] {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-
 .theme-row__actions {
     display: flex;
     gap: 6px;

@@ -319,7 +319,7 @@ test.describe('テーマ管理', () => {
         await expect(page.locator('#calendarWrapper')).not.toContainText('ボブ');
     });
     // ----------------------------------------------------------
-    // 容量表示・デタッチ（端末から降ろす）
+    // 容量表示・エクスポート（専有画像の削除）
     // ----------------------------------------------------------
     test('容量表示: テーマごとの画像枚数と専有容量が表示されること', async ({ page }) => {
         await openApp(page, {
@@ -346,7 +346,7 @@ test.describe('テーマ管理', () => {
         await expect(rowA.locator('.theme-row__storage')).toContainText('専有');
     });
 
-    test('容量表示: 専有画像がないテーマは「降ろす」が無効化されること', async ({ page }) => {
+    test('エクスポート: 専有画像がないテーマは削除チェックボックスが無効化されること', async ({ page }) => {
         await openApp(page, {
             ...BASE_SETTINGS,
             themes: [
@@ -363,10 +363,19 @@ test.describe('テーマ管理', () => {
 
         const rowA = page.locator('.theme-row', { hasText: 'チームA' });
         await expect(rowA.locator('.theme-row__storage')).toContainText('すべて共有');
-        await expect(rowA.locator('.theme-row__detach')).toBeDisabled();
+        // 「降ろす」ボタンは廃止され、行のボタンはエクスポートに統合されていること
+        await expect(rowA.locator('.theme-row__detach')).toHaveCount(0);
+
+        await rowA.locator('button', { hasText: 'エクスポート' }).click();
+        await expect(page.locator('#themeExportRun')).toBeVisible();
+        // 画像込みを選んでも、専有画像がなければ削除チェックは無効のまま
+        await page.locator('#themeExportGz').click();
+        await expect(page.locator('#themeExportDeleteExclusive')).toBeDisabled();
+        await expect(page.locator('#themeExportDeleteNote')).toContainText('削除できる専有画像はありません');
+        await page.locator('#themeExportCancel').click();
     });
 
-    test('デタッチ: 書き出し後に専有画像のみ削除され共有画像は残ること', async ({ page }) => {
+    test('エクスポート: 画像込み＋削除チェックで専有画像のみ削除され共有画像は残ること', async ({ page }) => {
         await openApp(page, {
             ...BASE_SETTINGS,
             themes: [
@@ -386,13 +395,18 @@ test.describe('テーマ管理', () => {
         await openThemeManager(page);
 
         const rowA = page.locator('.theme-row', { hasText: 'チームA' });
-        await expect(rowA.locator('.theme-row__detach')).toBeEnabled();
+        await rowA.locator('button', { hasText: 'エクスポート' }).click();
+        await expect(page.locator('#themeExportRun')).toBeVisible();
+
+        // 画像込み形式を選び、専有画像の削除にチェックを入れる
+        await page.locator('#themeExportGz').click();
+        await expect(page.locator('#themeExportDeleteExclusive')).toBeEnabled();
+        await page.locator('#themeExportDeleteExclusive').check();
 
         const downloadPromise = page.waitForEvent('download');
-        await rowA.locator('.theme-row__detach').click();
-        await page.locator('.confirm-dialog button', { hasText: '書き出して降ろす' }).click();
+        await page.locator('#themeExportRun').click();
 
-        // 画像込みパッケージが書き出されること
+        // 画像込みパッケージがエクスポートされること
         const download = await downloadPromise;
         expect(download.suggestedFilename()).toMatch(/^oshikoyo_theme_.*\.json\.gz$/);
 
@@ -420,7 +434,7 @@ test.describe('テーマ管理', () => {
         await expect(page.locator('#themeManagerList')).toContainText('チームA');
     });
 
-    test('デタッチ: 確認ダイアログでキャンセルすると画像が削除されないこと', async ({ page }) => {
+    test('エクスポート: 削除チェックなしでは画像が削除されないこと', async ({ page }) => {
         await openApp(page, {
             ...BASE_SETTINGS,
             themes: [{ id: 'th1', name: 'チームA', color: '#f472b6', oshiIds: ['os_a'] }],
@@ -433,9 +447,51 @@ test.describe('テーマ管理', () => {
         await openThemeManager(page);
 
         const rowA = page.locator('.theme-row', { hasText: 'チームA' });
-        await expect(rowA.locator('.theme-row__detach')).toBeEnabled();
-        await rowA.locator('.theme-row__detach').click();
-        await page.locator('.confirm-dialog button', { hasText: 'キャンセル' }).click();
+        await rowA.locator('button', { hasText: 'エクスポート' }).click();
+        await expect(page.locator('#themeExportRun')).toBeVisible();
+        await page.locator('#themeExportGz').click();
+        await expect(page.locator('#themeExportDeleteExclusive')).toBeEnabled();
+        await expect(page.locator('#themeExportDeleteExclusive')).not.toBeChecked();
+
+        const downloadPromise = page.waitForEvent('download');
+        await page.locator('#themeExportRun').click();
+        const download = await downloadPromise;
+        expect(download.suggestedFilename()).toMatch(/^oshikoyo_theme_.*\.json\.gz$/);
+
+        const keys = await page.evaluate(async () => {
+            const db = await new Promise((resolve) => {
+                const req = indexedDB.open('OshikoyoDB', 1);
+                req.onsuccess = (e) => resolve(e.target.result);
+            });
+            const result = await new Promise((resolve) => {
+                const req = db.transaction('images', 'readonly').objectStore('images').getAllKeys();
+                req.onsuccess = () => resolve(req.result);
+            });
+            db.close();
+            return result;
+        });
+        expect(keys).toEqual([1]);
+    });
+
+    test('エクスポート: ダイアログでキャンセルすると画像が削除されないこと', async ({ page }) => {
+        await openApp(page, {
+            ...BASE_SETTINGS,
+            themes: [{ id: 'th1', name: 'チームA', color: '#f472b6', oshiIds: ['os_a'] }],
+            localImageOrder: [1],
+            localImageMeta: { 1: { tags: ['アリス'] } },
+        });
+        await seedImages(page, 1);
+        await page.reload();
+        await page.waitForLoadState('networkidle');
+        await openThemeManager(page);
+
+        const rowA = page.locator('.theme-row', { hasText: 'チームA' });
+        await rowA.locator('button', { hasText: 'エクスポート' }).click();
+        await expect(page.locator('#themeExportRun')).toBeVisible();
+        await page.locator('#themeExportGz').click();
+        await page.locator('#themeExportDeleteExclusive').check();
+        await page.locator('#themeExportCancel').click();
+        await expect(page.locator('#themeExportRun')).not.toBeVisible();
 
         const keys = await page.evaluate(async () => {
             const db = await new Promise((resolve) => {
