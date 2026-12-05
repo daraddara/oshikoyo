@@ -4040,12 +4040,6 @@ body.is-mobile-ui .calendar-section.is-expanded .calendar-wrapper {
     padding: 0 10px;
 }
 
-/* 展開セクションの子要素は圧縮せず、はみ出しはスクロールで吸収する
- * （テーマバー＋グループバーで高さが増えた際にカレンダーへ重なるのを防ぐ） */
-body.is-mobile-ui .calendar-section.is-expanded > * {
-    flex-shrink: 0;
-}
-
 /* 画像コントロール: 画像下部に左寄せオーバーレイ（backdrop-filterを避けてabsoluteを使用） */
 body.is-mobile-ui .media-controls-wrapper {
     position: absolute !important;
