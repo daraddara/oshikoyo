@@ -3775,6 +3775,11 @@ body.oshi-has-group .oshi-group-cell {
     margin-top: 4px;
 }
 
+/* 空状態のリンク行では、ツールバー用の右寄せ（margin-left: auto）を打ち消して中央寄せにする */
+.oshi-empty-state__links .toolbar-text-link {
+    margin-left: 0;
+}
+
 .oshi-empty-state__sep {
     color: var(--text-secondary);
     opacity: 0.5;
