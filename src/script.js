@@ -1610,6 +1610,39 @@ function setCollectionsForOshi(oshiId, collectionIds) {
 }
 
 /**
+ * 指定した推し ID 群を、インポート時の指定先コレクションへ所属させる。
+ * 指定先は「既存コレクション」または「新規作成（名前指定）」。
+ * 新規作成で同名のコレクションが既にある場合は、そのコレクションへ所属させる。
+ * @param {{type: string, id?: string, name?: string}|null} target - 指定先（type: 'existing' | 'new'。null や 'none' は指定なし）
+ * @param {Array<string>} oshiIds - 所属させる推し ID の配列
+ * @returns {{collection: Object, addedCount: number}|null} 所属先コレクションと新規に所属した件数。指定なし・解決できない場合は null
+ */
+function assignOshisToCollection(target, oshiIds) {
+    if (!target || target.type === 'none') return null;
+    const ids = [...new Set((oshiIds || []).filter(id => typeof id === 'string' && id))];
+    if (ids.length === 0) return null;
+    if (!Array.isArray(appSettings.collections)) appSettings.collections = [];
+
+    let collection = null;
+    if (target.type === 'existing') {
+        collection = appSettings.collections.find(t => t.id === target.id) || null;
+    } else if (target.type === 'new') {
+        const name = (typeof target.name === 'string' ? target.name : '').trim().slice(0, COLLECTION_NAME_MAX);
+        if (!name) return null;
+        collection = appSettings.collections.find(t => t.name === name) || null;
+        if (!collection) {
+            collection = { id: generateEntityId('co'), name, color: COLLECTION_DEFAULT_COLOR, oshiIds: [] };
+            appSettings.collections.push(collection);
+        }
+    }
+    if (!collection) return null;
+
+    const before = collection.oshiIds.length;
+    collection.oshiIds = [...new Set([...collection.oshiIds, ...ids])];
+    return { collection, addedCount: collection.oshiIds.length - before };
+}
+
+/**
  * 各コレクションが参照する画像の枚数・容量を集計する。
  *
  * 画像はタグ経由の間接参照のため、複数コレクションに一致する画像は「共有」、
@@ -3580,10 +3613,92 @@ function showOshiCsvPreview(newItems, dupeCount, errorRowCount, onConfirm) {
 }
 
 // --- Oshi Import (for modal) ---
+
+/**
+ * 推しインポートの取り込み先コレクションを選ぶダイアログを表示する。
+ * ファイル選択後・取り込み実行前に1回だけ表示する。
+ * @param {Function} onDone - 確定時は指定オブジェクト、キャンセル時は null を受け取るコールバック
+ *   指定オブジェクト: { type: 'none' } | { type: 'existing', id } | { type: 'new', name }
+ * @returns {void}
+ */
+function showOshiImportCollectionDialog(onDone) {
+    const collections = getCollections();
+    const dlg = document.createElement('dialog');
+    dlg.className = 'settings-modal';
+    dlg.style.background = 'transparent';
+    dlg.style.padding = '0';
+    const rowStyle = 'display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid rgba(128,128,128,0.25);border-radius:10px;cursor:pointer;font-size:0.9rem';
+    dlg.innerHTML = `
+        <div style="padding:24px;min-width:320px;max-width:440px;width:90vw;box-sizing:border-box;background:var(--bg-color);color:var(--text-primary);border-radius:var(--border-radius)">
+            <h3 style="margin:0 0 8px;font-size:1rem">インポート先のコレクション</h3>
+            <p style="margin:0 0 16px;font-size:0.85rem;color:var(--text-secondary)">取り込んだ推しを所属させるコレクションを選んでください。同名で既存の推しも、選んだコレクションに追加されます。</p>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px">
+                <label style="${rowStyle}">
+                    <input type="radio" name="importCollectionTarget" value="none" checked>
+                    <span>指定なし（従来どおり）</span>
+                </label>
+                ${collections.map(c => `
+                <label style="${rowStyle}">
+                    <input type="radio" name="importCollectionTarget" value="existing" data-collection-id="${escapeHTML(c.id)}">
+                    <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(c.name)}</span>
+                    <span style="color:var(--text-secondary);font-size:0.78rem;flex-shrink:0">${c.oshiIds.length}人</span>
+                </label>`).join('')}
+                <label style="${rowStyle}">
+                    <input type="radio" name="importCollectionTarget" value="new">
+                    <span style="flex-shrink:0">新規追加</span>
+                    <input type="text" id="importCollectionNewName" placeholder="コレクション名" maxlength="${COLLECTION_NAME_MAX}" autocomplete="off" style="flex:1;min-width:0;padding:6px 8px;border:1px solid rgba(128,128,128,0.3);border-radius:6px;background:var(--card-bg);color:var(--text-primary);font-size:0.9rem">
+                </label>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px">
+                <button type="button" id="importCollectionCancel" class="btn-cancel">キャンセル</button>
+                <button type="button" id="importCollectionConfirm" class="btn-primary">次へ</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+
+    let done = false;
+    const finish = (target) => {
+        if (done) return;
+        done = true;
+        dlg.close();
+        dlg.remove();
+        onDone(target);
+    };
+
+    const nameInput = dlg.querySelector('#importCollectionNewName');
+    // 名前入力欄にフォーカスしたら「新規作成」を選択状態にする
+    nameInput.addEventListener('focus', () => {
+        dlg.querySelector('input[name="importCollectionTarget"][value="new"]').checked = true;
+    });
+
+    dlg.querySelector('#importCollectionCancel').onclick = () => finish(null);
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
+    dlg.querySelector('#importCollectionConfirm').onclick = () => {
+        const selected = dlg.querySelector('input[name="importCollectionTarget"]:checked');
+        if (!selected || selected.value === 'none') { finish({ type: 'none' }); return; }
+        if (selected.value === 'existing') {
+            finish({ type: 'existing', id: selected.dataset.collectionId });
+            return;
+        }
+        const name = nameInput.value.trim();
+        if (!name) {
+            showToast('コレクション名を入力してください');
+            nameInput.focus();
+            return;
+        }
+        finish({ type: 'new', name });
+    };
+}
+
 function handleOshiImportFromModal(files) {
     if (!files || files.length === 0) return;
 
     const existingNames = new Set((appSettings.oshiList || []).map(o => o.name));
+    // 同名で既存の推し（再利用分）の ID を控える。コレクション指定時に所属へ追加するため
+    const existingByName = new Map((appSettings.oshiList || []).filter(o => o && o.id).map(o => [o.name, o]));
+    const reusedOshiIds = [];
     const totalFiles = files.length;
     let processedCount = 0;
 
@@ -3612,7 +3727,12 @@ function handleOshiImportFromModal(files) {
                     totalErrorRows += skippedRows;
 
                     items.forEach(item => {
-                        if (existingNames.has(item.name)) { totalDupes++; return; }
+                        if (existingNames.has(item.name)) {
+                            totalDupes++;
+                            const existing = existingByName.get(item.name);
+                            if (existing && !reusedOshiIds.includes(existing.id)) reusedOshiIds.push(existing.id);
+                            return;
+                        }
                         existingNames.add(item.name);
                         allNewItems.push(item);
                     });
@@ -3640,7 +3760,12 @@ function handleOshiImportFromModal(files) {
                     }).filter(item => item.name);
 
                     rawItems.forEach(item => {
-                        if (existingNames.has(item.name)) { totalDupes++; return; }
+                        if (existingNames.has(item.name)) {
+                            totalDupes++;
+                            const existing = existingByName.get(item.name);
+                            if (existing && !reusedOshiIds.includes(existing.id)) reusedOshiIds.push(existing.id);
+                            return;
+                        }
                         existingNames.add(item.name);
                         allNewItems.push(item);
                     });
@@ -3671,23 +3796,55 @@ function handleOshiImportFromModal(files) {
             return;
         }
 
-        // プレビューダイアログを表示してから確定
-        showOshiCsvPreview(allNewItems, totalDupes, totalErrorRows, () => {
-            if (!appSettings.oshiList) appSettings.oshiList = [];
-            // コレクション所属管理のため、取り込む推しにも一意IDを付与する
-            allNewItems.forEach(item => { if (!item.id) item.id = generateEntityId('os'); });
-            appSettings.oshiList.push(...allNewItems);
-            addTagsToMaster(allNewItems.flatMap(o => o.tags || []));
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(appSettings));
-            renderOshiTable();
-            renderOshiList();
-            if (isMobile()) renderMobileOshiPanel(true);
-            updateView();
+        // 取り込み先コレクションを1回だけ指定してもらってから、プレビュー → 実行
+        showOshiImportCollectionDialog((target) => {
+            if (!target) return; // キャンセル: インポート自体を中止する
 
-            let message = `インポート完了: ${allNewItems.length}件追加`;
-            if (totalDupes > 0) message += `, ${totalDupes}件スキップ（重複）`;
-            if (totalErrorRows > 0) message += `, ${totalErrorRows}件スキップ（不正行）`;
-            showToast(message);
+            // 新規追加がなく同名の既存推しのみの場合は、プレビューを挟まず所属だけを反映する
+            if (allNewItems.length === 0) {
+                if (target.type !== 'none' && reusedOshiIds.length > 0) {
+                    const assigned = assignOshisToCollection(target, reusedOshiIds);
+                    if (assigned) {
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(appSettings));
+                        renderCollectionManagerList();
+                        updateView();
+                        showToast(assigned.addedCount > 0
+                            ? `${assigned.addedCount}件の推しをコレクション「${assigned.collection.name}」に追加しました`
+                            : `対象の推しは既にコレクション「${assigned.collection.name}」に所属しています`);
+                        return;
+                    }
+                }
+                showOshiCsvPreview(allNewItems, totalDupes, totalErrorRows, () => {});
+                return;
+            }
+
+            // プレビューダイアログを表示してから確定
+            showOshiCsvPreview(allNewItems, totalDupes, totalErrorRows, () => {
+                if (!appSettings.oshiList) appSettings.oshiList = [];
+                // コレクション所属管理のため、取り込む推しにも一意IDを付与する
+                allNewItems.forEach(item => { if (!item.id) item.id = generateEntityId('os'); });
+                appSettings.oshiList.push(...allNewItems);
+                addTagsToMaster(allNewItems.flatMap(o => o.tags || []));
+
+                // 指定があれば、追加分と同名再利用分を対象コレクションへ所属させる
+                let assigned = null;
+                if (target.type !== 'none') {
+                    assigned = assignOshisToCollection(target, [...allNewItems.map(o => o.id), ...reusedOshiIds]);
+                }
+
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appSettings));
+                renderOshiTable();
+                renderOshiList();
+                if (isMobile()) renderMobileOshiPanel(true);
+                if (assigned) renderCollectionManagerList();
+                updateView();
+
+                let message = `インポート完了: ${allNewItems.length}件追加`;
+                if (totalDupes > 0) message += `, ${totalDupes}件スキップ（重複）`;
+                if (totalErrorRows > 0) message += `, ${totalErrorRows}件スキップ（不正行）`;
+                if (assigned) message += `, コレクション「${assigned.collection.name}」に所属させました`;
+                showToast(message);
+            });
         });
     }
 }

@@ -44,6 +44,7 @@ function makeCollectionLogic(mockAppSettings) {
             getCollectionTagSet, getCollectionGroupTagSet, getVisibleOshiList,
             getCollectionIdsForOshi, setCollectionsForOshi, removeOshiFromCollections,
             getUniqueCollectionName, computeCollectionStorage, formatBytes,
+            assignOshisToCollection,
             COLLECTION_DEFAULT_COLOR, COLLECTION_NAME_MAX,
         };
     `;
@@ -695,5 +696,97 @@ describe('importCollectionPackage — 既存コレクションへの統合', () 
 
         expect(settings.collections).toHaveLength(1);
         expect(settings.collections[0].name).toBe('新コレクション');
+    });
+});
+
+// ---------- assignOshisToCollection（推しインポート時のコレクション指定） ----------
+
+describe('assignOshisToCollection', () => {
+    const baseSettings = () => ({
+        oshiList: [
+            { id: 'os_a', name: 'アリス' },
+            { id: 'os_b', name: 'ボブ' },
+            { id: 'os_c', name: 'キャロル' },
+        ],
+        collections: [
+            { id: 'co1', name: 'チームA', color: '#f472b6', oshiIds: ['os_a'] },
+        ],
+    });
+
+    it('指定なし（null / type: none）では何もせず null を返す', () => {
+        const settings = baseSettings();
+        const { assignOshisToCollection } = makeCollectionLogic(settings);
+        expect(assignOshisToCollection(null, ['os_b'])).toBeNull();
+        expect(assignOshisToCollection({ type: 'none' }, ['os_b'])).toBeNull();
+        expect(settings.collections[0].oshiIds).toEqual(['os_a']);
+        expect(settings.collections).toHaveLength(1);
+    });
+
+    it('既存コレクションへ、新規追加分と同名再利用分を所属させる', () => {
+        const settings = baseSettings();
+        const { assignOshisToCollection } = makeCollectionLogic(settings);
+        // os_b = インポートで新規追加された推し、os_c = 同名で既存が再利用された推し、を想定
+        const result = assignOshisToCollection({ type: 'existing', id: 'co1' }, ['os_b', 'os_c']);
+        expect(result.collection.id).toBe('co1');
+        expect(result.addedCount).toBe(2);
+        expect(settings.collections[0].oshiIds).toEqual(['os_a', 'os_b', 'os_c']);
+    });
+
+    it('既に所属している推しは重複追加しない', () => {
+        const settings = baseSettings();
+        const { assignOshisToCollection } = makeCollectionLogic(settings);
+        const result = assignOshisToCollection({ type: 'existing', id: 'co1' }, ['os_a', 'os_b', 'os_b']);
+        expect(result.addedCount).toBe(1);
+        expect(settings.collections[0].oshiIds).toEqual(['os_a', 'os_b']);
+    });
+
+    it('存在しない既存コレクション ID では null を返し、何も変えない', () => {
+        const settings = baseSettings();
+        const { assignOshisToCollection } = makeCollectionLogic(settings);
+        expect(assignOshisToCollection({ type: 'existing', id: 'co_missing' }, ['os_b'])).toBeNull();
+        expect(settings.collections[0].oshiIds).toEqual(['os_a']);
+    });
+
+    it('新規作成では既定色でコレクションを作り、推しを所属させる', () => {
+        const settings = baseSettings();
+        const { assignOshisToCollection, COLLECTION_DEFAULT_COLOR } = makeCollectionLogic(settings);
+        const result = assignOshisToCollection({ type: 'new', name: ' 新チーム ' }, ['os_a', 'os_b']);
+        expect(settings.collections).toHaveLength(2);
+        expect(result.collection.name).toBe('新チーム'); // 前後空白は除去される
+        expect(result.collection.color).toBe(COLLECTION_DEFAULT_COLOR);
+        expect(result.collection.id).toMatch(/^co_/);
+        expect(result.collection.oshiIds).toEqual(['os_a', 'os_b']);
+        expect(result.addedCount).toBe(2);
+    });
+
+    it('新規作成で同名のコレクションが既にある場合は、既存へ所属させる（新規は作らない）', () => {
+        const settings = baseSettings();
+        const { assignOshisToCollection } = makeCollectionLogic(settings);
+        const result = assignOshisToCollection({ type: 'new', name: 'チームA' }, ['os_b']);
+        expect(settings.collections).toHaveLength(1);
+        expect(result.collection.id).toBe('co1');
+        expect(settings.collections[0].oshiIds).toEqual(['os_a', 'os_b']);
+    });
+
+    it('新規作成で名前が空の場合は null を返し、コレクションを作らない', () => {
+        const settings = baseSettings();
+        const { assignOshisToCollection } = makeCollectionLogic(settings);
+        expect(assignOshisToCollection({ type: 'new', name: '   ' }, ['os_b'])).toBeNull();
+        expect(settings.collections).toHaveLength(1);
+    });
+
+    it('所属させる推しが空の場合は null を返し、新規コレクションも作らない', () => {
+        const settings = baseSettings();
+        const { assignOshisToCollection } = makeCollectionLogic(settings);
+        expect(assignOshisToCollection({ type: 'new', name: '新チーム' }, [])).toBeNull();
+        expect(settings.collections).toHaveLength(1);
+    });
+
+    it('collections が未初期化でも新規作成できる', () => {
+        const settings = { oshiList: [{ id: 'os_a', name: 'アリス' }] };
+        const { assignOshisToCollection } = makeCollectionLogic(settings);
+        const result = assignOshisToCollection({ type: 'new', name: '初チーム' }, ['os_a']);
+        expect(settings.collections).toHaveLength(1);
+        expect(result.collection.oshiIds).toEqual(['os_a']);
     });
 });
