@@ -303,3 +303,71 @@ test.describe('ポートレートモバイルUI検証 (Galaxy S25: 360×780)', (
         await expect(pop).not.toHaveClass(/is-visible/, { timeout: 3000 });
     });
 });
+
+test.describe('管理タブ: 推し／コレクション切替 (Galaxy S25)', () => {
+    const MGMT_SETTINGS = {
+        startOfWeek: 0,
+        monthCount: 1,
+        layoutDirection: 'column',
+        layoutMode: 'manual',
+        immersiveMode: false,
+        oshiList: [
+            { id: 'os_a', name: 'アリス', color: '#ff0000', tags: [], group: '', memorial_dates: [] },
+        ],
+        mediaMode: 'single',
+        mediaPosition: 'left',
+        imageCompressMode: 'standard',
+        collections: [
+            { id: 'co_1', name: 'テストコレクション', color: '#f472b6', oshiIds: ['os_a'] },
+        ],
+        activeCollectionId: null,
+        activeCollectionGroup: null,
+    };
+
+    test.beforeEach(async ({ page }) => {
+        await page.clock.install({ time: new Date('2024-01-15T00:00:00Z') });
+        await page.addInitScript((settings) => {
+            if (!window.localStorage.getItem('oshikoyo_settings')) {
+                window.localStorage.setItem('oshikoyo_settings', JSON.stringify(settings));
+            }
+            window.localStorage.setItem('oshikoyo_seeded', '1');
+        }, MGMT_SETTINGS);
+        await page.goto('/index.html');
+        await page.waitForLoadState('networkidle');
+    });
+
+    test('TC-P-14: 管理タブでセグメントタブが表示され、初期表示は推しビューであること', async ({ page }) => {
+        await page.locator('.mobile-tab-btn[data-tab="management"]').tap();
+
+        await expect(page.locator('#mobileManagementPanel')).toBeVisible();
+        await expect(page.locator('#btnMobileMgmtTabOshi')).toBeVisible();
+        await expect(page.locator('#btnMobileMgmtTabCollection')).toBeVisible();
+        await expect(page.locator('#btnMobileMgmtTabOshi')).toHaveClass(/is-active/);
+        await expect(page.locator('#mobileOshiView')).toBeVisible();
+        await expect(page.locator('#mobileCollectionView')).toBeHidden();
+    });
+
+    test('TC-P-15: コレクションタブでコレクション一覧が表示され、推しタブで戻れること', async ({ page }) => {
+        await page.locator('.mobile-tab-btn[data-tab="management"]').tap();
+        await page.locator('#btnMobileMgmtTabCollection').tap();
+
+        await expect(page.locator('#mobileCollectionView')).toBeVisible();
+        await expect(page.locator('#mobileOshiView')).toBeHidden();
+        await expect(page.locator('#btnMobileMgmtTabCollection')).toHaveClass(/is-active/);
+
+        const row = page.locator('#mobileCollectionManagerList .collection-row');
+        await expect(row).toHaveCount(1);
+        await expect(row.first()).toContainText('テストコレクション');
+        await expect(row.first()).toContainText('1人');
+        await expect(page.locator('#btnMobileCollectionCreate')).toBeVisible();
+        await expect(page.locator('#btnMobileCollectionImport')).toBeVisible();
+
+        await page.locator('#btnMobileMgmtTabOshi').tap();
+        await expect(page.locator('#mobileOshiView')).toBeVisible();
+        await expect(page.locator('#mobileCollectionView')).toBeHidden();
+    });
+
+    test('TC-P-16: 設定サブパネル側にコレクション管理ボタンが存在しないこと', async ({ page }) => {
+        await expect(page.locator('#btnMsOpenCollectionManager')).toHaveCount(0);
+    });
+});

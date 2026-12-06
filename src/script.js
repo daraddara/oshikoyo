@@ -2554,29 +2554,41 @@ function openCollectionManager() {
 }
 
 /**
+ * コレクション一覧の描画先（モーダル／モバイル管理パネル）の一覧を返す。
+ * 描画は全コンテナに対して共通処理で行う。
+ * @returns {{list: HTMLElement, empty: HTMLElement|null}[]}
+ */
+function getCollectionListContainers() {
+    return [
+        { list: document.getElementById('collectionManagerList'), empty: document.getElementById('collectionManagerEmpty') },
+        { list: document.getElementById('mobileCollectionManagerList'), empty: document.getElementById('mobileCollectionManagerEmpty') },
+    ].filter(c => c.list);
+}
+
+/**
  * コレクション一覧の各行に画像使用量を非同期で反映する。
  * 一覧の描画をブロックしないよう、集計完了後に後追いで書き込む。
  * @returns {Promise<void>}
  */
 async function updateCollectionStorageLabels() {
-    const list = document.getElementById('collectionManagerList');
-    if (!list || getCollections().length === 0) return;
+    const containers = getCollectionListContainers();
+    if (containers.length === 0 || getCollections().length === 0) return;
 
     try {
         const sizeMap = await localImageDB.getAllSizes();
         const imageKeys = [...sizeMap.keys()];
 
         getCollections().forEach(collection => {
-            const row = list.querySelector(`[data-collection-id="${collection.id}"]`);
-            if (!row) return;
             const stat = computeCollectionStorage(collection, sizeMap, imageKeys);
-            const labelEl = row.querySelector('.collection-row__storage');
-            if (labelEl) {
-                labelEl.textContent = stat.imageCount === 0
-                    ? '画像なし'
-                    : `画像${stat.imageCount}枚 · ${formatBytes(stat.totalBytes)}`
-                      + (stat.exclusiveKeys.length > 0 ? `（専有 ${formatBytes(stat.exclusiveBytes)}）` : '（すべて共有）');
-            }
+            const text = stat.imageCount === 0
+                ? '画像なし'
+                : `画像${stat.imageCount}枚 · ${formatBytes(stat.totalBytes)}`
+                  + (stat.exclusiveKeys.length > 0 ? `（専有 ${formatBytes(stat.exclusiveBytes)}）` : '（すべて共有）');
+            containers.forEach(({ list }) => {
+                const row = list.querySelector(`[data-collection-id="${collection.id}"]`);
+                const labelEl = row?.querySelector('.collection-row__storage');
+                if (labelEl) labelEl.textContent = text;
+            });
         });
     } catch (e) {
         console.error('コレクション使用量の集計に失敗しました', e);
@@ -2584,65 +2596,72 @@ async function updateCollectionStorageLabels() {
 }
 
 /**
- * コレクション管理モーダル内のコレクション一覧を描画する。
+ * コレクション一覧の1行分の要素を組み立てる。
+ * @param {Object} collection - 対象コレクション
+ * @returns {HTMLElement} 行要素
+ */
+function buildCollectionRow(collection) {
+    const row = document.createElement('div');
+    row.className = 'collection-row';
+    row.dataset.collectionId = collection.id;
+    row.style.setProperty('--collection-chip-color', collection.color || COLLECTION_DEFAULT_COLOR);
+
+    const info = document.createElement('div');
+    info.className = 'collection-row__info';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'collection-row__name';
+    nameEl.textContent = collection.name;
+    const countEl = document.createElement('span');
+    countEl.className = 'collection-row__count';
+    countEl.textContent = `${collection.oshiIds.length}人`;
+    const storageEl = document.createElement('span');
+    storageEl.className = 'collection-row__storage';
+    storageEl.textContent = '集計中...';
+    info.append(nameEl, countEl, storageEl);
+
+    const actions = document.createElement('div');
+    actions.className = 'collection-row__actions';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn-secondary btn-sm';
+    editBtn.textContent = '編集';
+    editBtn.addEventListener('click', () => openCollectionEditForm(collection.id));
+
+    const exportBtn = document.createElement('button');
+    exportBtn.type = 'button';
+    exportBtn.className = 'btn-secondary btn-sm';
+    exportBtn.textContent = '📤 エクスポート';
+    exportBtn.addEventListener('click', () => showCollectionExportDialog(collection.id));
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn-danger-outline btn-sm';
+    delBtn.textContent = '🗑️';
+    delBtn.setAttribute('aria-label', `コレクション「${collection.name}」を削除`);
+    delBtn.addEventListener('click', () => deleteCollectionById(collection.id));
+
+    actions.append(editBtn, exportBtn, delBtn);
+    row.append(info, actions);
+    return row;
+}
+
+/**
+ * コレクション一覧を全ての描画先（モーダル／モバイル管理パネル）へ描画する。
  * @returns {void}
  */
 function renderCollectionManagerList() {
-    const list = document.getElementById('collectionManagerList');
-    const empty = document.getElementById('collectionManagerEmpty');
-    if (!list) return;
+    const containers = getCollectionListContainers();
+    if (containers.length === 0) return;
     // コレクションの作成・削除・インポート直後も、背面で開いている設定画面の
     // 登録数を即時同期する。設定画面の再オープンに依存させない。
     renderCollectionCount();
-    list.innerHTML = '';
 
     const collections = getCollections();
-    if (empty) empty.style.display = collections.length === 0 ? '' : 'none';
-
-    collections.forEach(collection => {
-        const row = document.createElement('div');
-        row.className = 'collection-row';
-        row.dataset.collectionId = collection.id;
-        row.style.setProperty('--collection-chip-color', collection.color || COLLECTION_DEFAULT_COLOR);
-
-        const info = document.createElement('div');
-        info.className = 'collection-row__info';
-        const nameEl = document.createElement('span');
-        nameEl.className = 'collection-row__name';
-        nameEl.textContent = collection.name;
-        const countEl = document.createElement('span');
-        countEl.className = 'collection-row__count';
-        countEl.textContent = `${collection.oshiIds.length}人`;
-        const storageEl = document.createElement('span');
-        storageEl.className = 'collection-row__storage';
-        storageEl.textContent = '集計中...';
-        info.append(nameEl, countEl, storageEl);
-
-        const actions = document.createElement('div');
-        actions.className = 'collection-row__actions';
-
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.className = 'btn-secondary btn-sm';
-        editBtn.textContent = '編集';
-        editBtn.addEventListener('click', () => openCollectionEditForm(collection.id));
-
-        const exportBtn = document.createElement('button');
-        exportBtn.type = 'button';
-        exportBtn.className = 'btn-secondary btn-sm';
-        exportBtn.textContent = '📤 エクスポート';
-        exportBtn.addEventListener('click', () => showCollectionExportDialog(collection.id));
-
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'btn-danger-outline btn-sm';
-        delBtn.textContent = '🗑️';
-        delBtn.setAttribute('aria-label', `コレクション「${collection.name}」を削除`);
-        delBtn.addEventListener('click', () => deleteCollectionById(collection.id));
-
-        actions.append(editBtn, exportBtn, delBtn);
-        row.append(info, actions);
-        list.appendChild(row);
+    containers.forEach(({ list, empty }) => {
+        if (empty) empty.style.display = collections.length === 0 ? '' : 'none';
+        list.innerHTML = '';
+        collections.forEach(collection => list.appendChild(buildCollectionRow(collection)));
     });
 
     updateCollectionStorageLabels();
@@ -5242,7 +5261,6 @@ function initSettings() {
     // --- Collection Manager ---
     document.getElementById('btnOpenCollectionManager')?.addEventListener('click', openCollectionManager);
     document.getElementById('btnOpenCollectionManagerSettings')?.addEventListener('click', openCollectionManager);
-    document.getElementById('btnMsOpenCollectionManager')?.addEventListener('click', openCollectionManager);
     document.getElementById('btnCloseCollectionManager')?.addEventListener('click', () => {
         document.getElementById('collectionManagerModal').close();
     });
@@ -7149,6 +7167,7 @@ function adjustMediaLayout() {
 // =========================================================
 let mobileCalendarExpanded = false;
 let mobileActiveTab = 'home';
+let mobileManagementView = 'oshi'; // 管理タブ内の表示対象: 'oshi' | 'collection'
 let swipeMediaLocked = false;
 const SWIPE_MIN_PX = 50;
 const SWIPE_MAX_MS = 400;
@@ -7414,6 +7433,7 @@ function switchMobileTab(tabName) {
 
     if (tabName === 'management') {
         renderMobileOshiPanel();
+        if (mobileManagementView === 'collection') renderCollectionManagerList();
     }
 
     if (tabName === 'settings') {
@@ -8176,6 +8196,42 @@ function updateOshiScrollBubble(scrollTop) {
 }
 
 // --- 管理タブ: 推しリスト描画 ---
+/**
+ * モバイル管理タブ内の表示対象（推し／コレクション）を切り替える。
+ * @param {'oshi'|'collection'} view - 表示するビュー
+ * @returns {void}
+ */
+function switchMobileManagementView(view) {
+    mobileManagementView = view;
+    const isCollection = view === 'collection';
+
+    const oshiView = document.getElementById('mobileOshiView');
+    const collectionView = document.getElementById('mobileCollectionView');
+    if (oshiView) oshiView.style.display = isCollection ? 'none' : 'flex';
+    if (collectionView) collectionView.style.display = isCollection ? 'flex' : 'none';
+
+    const oshiTab = document.getElementById('btnMobileMgmtTabOshi');
+    const collectionTab = document.getElementById('btnMobileMgmtTabCollection');
+    if (oshiTab) {
+        oshiTab.classList.toggle('is-active', !isCollection);
+        oshiTab.setAttribute('aria-selected', String(!isCollection));
+    }
+    if (collectionTab) {
+        collectionTab.classList.toggle('is-active', isCollection);
+        collectionTab.setAttribute('aria-selected', String(isCollection));
+    }
+
+    // ヘッダーの︙メニューは推し専用の操作のため、コレクションビューでは隠す
+    const menuWrapper = document.querySelector('.mobile-oshi-menu-wrapper');
+    if (menuWrapper) menuWrapper.style.display = isCollection ? 'none' : '';
+
+    if (isCollection) {
+        renderCollectionManagerList();
+    } else {
+        renderMobileOshiPanel(true);
+    }
+}
+
 function renderMobileOshiPanel(preserveScroll = false) {
     const emptyEl   = document.getElementById('mobileOshiEmpty');
     const contentEl = document.getElementById('mobileOshiContentRow');
@@ -8291,6 +8347,32 @@ function renderMobileOshiPanel(preserveScroll = false) {
         document.getElementById('mobileOshiMenuClearAll')?.addEventListener('click', () => {
             menu.classList.remove('is-open');
             handleClearAllOshis();
+        });
+    }
+
+    // 推し／コレクション切替タブ（一度だけ登録）
+    const mgmtTabOshi = document.getElementById('btnMobileMgmtTabOshi');
+    if (mgmtTabOshi && !mgmtTabOshi.dataset.bound) {
+        mgmtTabOshi.dataset.bound = '1';
+        mgmtTabOshi.addEventListener('click', () => switchMobileManagementView('oshi'));
+    }
+    const mgmtTabCollection = document.getElementById('btnMobileMgmtTabCollection');
+    if (mgmtTabCollection && !mgmtTabCollection.dataset.bound) {
+        mgmtTabCollection.dataset.bound = '1';
+        mgmtTabCollection.addEventListener('click', () => switchMobileManagementView('collection'));
+    }
+
+    // コレクションビューの作成・インポートボタン（一度だけ登録、動作はモーダル側と同一）
+    const mobileCollectionCreate = document.getElementById('btnMobileCollectionCreate');
+    if (mobileCollectionCreate && !mobileCollectionCreate.dataset.bound) {
+        mobileCollectionCreate.dataset.bound = '1';
+        mobileCollectionCreate.addEventListener('click', () => openCollectionEditForm(null));
+    }
+    const mobileCollectionImport = document.getElementById('btnMobileCollectionImport');
+    if (mobileCollectionImport && !mobileCollectionImport.dataset.bound) {
+        mobileCollectionImport.dataset.bound = '1';
+        mobileCollectionImport.addEventListener('click', () => {
+            document.getElementById('inputCollectionImport')?.click();
         });
     }
 }

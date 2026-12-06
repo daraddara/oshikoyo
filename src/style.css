@@ -5708,6 +5708,59 @@ body.is-mobile-ui .mobile-header-btn {
     font-size: 13px;
     padding: 6px 14px;
 }
+/* 管理タブ: 推し／コレクション切替セグメントタブ */
+body.is-mobile-ui .mobile-mgmt-tabs {
+    flex-shrink: 0;
+    display: flex;
+    gap: 4px;
+    margin: 10px 16px 0;
+    padding: 4px;
+    border-radius: 12px;
+    background: rgba(128, 128, 128, 0.12);
+}
+body.is-mobile-ui .mobile-mgmt-tab {
+    flex: 1;
+    padding: 7px 0;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+body.is-mobile-ui .mobile-mgmt-tab.is-active {
+    background: var(--card-bg, #fff);
+    color: var(--text-primary);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+/* 管理タブのビュー共通（推し／コレクション） */
+body.is-mobile-ui .mobile-mgmt-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+/* コレクションビュー */
+body.is-mobile-ui .mobile-collection-actions {
+    flex-shrink: 0;
+    display: flex;
+    gap: 8px;
+    padding: 10px 16px 12px;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.1);
+}
+body.is-mobile-ui .mobile-collection-add-top {
+    flex: 1;
+    padding: 10px;
+    font-size: 0.9rem;
+}
+body.is-mobile-ui .mobile-collection-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 16px;
+}
 /* アクションエリア（追加・検索・ソート） */
 body.is-mobile-ui .mobile-oshi-actions {
     flex-shrink: 0;

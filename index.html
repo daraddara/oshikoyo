@@ -286,6 +286,13 @@
                     </div>
                 </div>
             </div>
+            <!-- 推し／コレクション切替セグメントタブ -->
+            <div class="mobile-mgmt-tabs" role="tablist" aria-label="管理対象の切り替え">
+                <button type="button" id="btnMobileMgmtTabOshi" class="mobile-mgmt-tab is-active" role="tab" aria-selected="true">推し</button>
+                <button type="button" id="btnMobileMgmtTabCollection" class="mobile-mgmt-tab" role="tab" aria-selected="false">コレクション</button>
+            </div>
+            <!-- 推しビュー -->
+            <div id="mobileOshiView" class="mobile-mgmt-view">
             <!-- アクションエリア（追加ボタン・検索・ソート） -->
             <div class="mobile-oshi-actions">
                 <button type="button" id="btnMobileOshiAddTop" class="btn-primary mobile-oshi-add-top">＋ 新規追加</button>
@@ -326,6 +333,25 @@
                     <button type="button" id="btnMobileOshiCsvTemplateEmpty" class="toolbar-text-link">CSVテンプレートをDL</button>
                 </div>
             </div>
+            </div>
+            <!-- コレクションビュー -->
+            <div id="mobileCollectionView" class="mobile-mgmt-view" style="display:none">
+                <div class="mobile-collection-actions">
+                    <button type="button" id="btnMobileCollectionCreate" class="btn-primary mobile-collection-add-top">＋ 新規作成</button>
+                    <button type="button" id="btnMobileCollectionImport" class="btn-secondary" title="コレクションパッケージ（.json / .json.gz）をインポート">📥 インポート</button>
+                </div>
+                <div class="mobile-collection-content">
+                    <div id="mobileCollectionManagerList" class="collection-list"></div>
+                    <div id="mobileCollectionManagerEmpty" class="oshi-empty-state" style="display:none">
+                        <p class="oshi-empty-state__title">まだコレクションがありません</p>
+                        <ol class="oshi-empty-state__steps">
+                            <li>「新規作成」でコレクション名を決める</li>
+                            <li>そのコレクションに含める推しを選ぶ</li>
+                            <li>カレンダー上部のバーで表示を切り替える</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -363,7 +389,6 @@
                     <label class="setting-label">コレクション</label>
                     <div class="oshi-summary-bar">
                         <span class="oshi-summary-count">登録数: <strong id="msCollectionCount">0</strong> 件</span>
-                        <button type="button" id="btnMsOpenCollectionManager" class="btn-secondary btn-sm">コレクションを管理</button>
                     </div>
                     <p class="help-text">推しをまとめたコレクションを作成すると、カレンダー上部のバーで表示を切り替えられます。コレクション単位でのエクスポート・インポートも可能です。</p>
                 </div>
