@@ -7615,6 +7615,35 @@ function switchMobileTab(tabName) {
 // --- Mobile Tab Bar (5タブナビゲーションバー) ---
 // --- Ticker Bar ---
 
+/**
+ * ティッカー用: 現在の表示条件（コレクション／グループ絞り込み）で非表示になる
+ * 推しの当月イベント件数を集計する。
+ * 非表示の判定はカレンダー側の表示条件と揃え、コレクション外の推しに加えて、
+ * グループ選択中はコレクション内でも選択中グループ以外の推しも対象とする。
+ * @param {Object|null} collection - 選択中コレクション（null の場合は 0 を返す）
+ * @param {string|null} group - 選択中グループ（null はグループ絞り込みなし）
+ * @param {number} year - 集計対象の年
+ * @param {number} month - 集計対象の月（1〜12）
+ * @returns {number} 非表示イベント件数
+ */
+function countTickerHiddenEvents(collection, group, year, month) {
+    if (!collection) return 0;
+    let hiddenCount = 0;
+    (appSettings.oshiList || []).forEach(oshi => {
+        if (!oshi.name) return;
+        const isHidden = !isOshiInCollection(oshi, collection)
+            || (group && (oshi.group || '').trim() !== group);
+        if (!isHidden) return;
+        (oshi.memorial_dates || []).forEach(md => {
+            const parsed = parseDateString(md.date);
+            if (!parsed || parsed.month !== month) return;
+            if (!md.is_annual && parsed.year && parsed.year !== year) return;
+            hiddenCount++;
+        });
+    });
+    return hiddenCount;
+}
+
 function renderTickerBar() {
     const span = document.querySelector('#tickerBar .ticker-text');
     if (!span) return;
@@ -7637,27 +7666,18 @@ function renderTickerBar() {
         eventStr = '　' + parts.join('　');
     }
 
-    // コレクション選択中: コレクション外の当月イベント件数をテキストで追記
+    // コレクション選択中: 現在の表示条件で非表示になっている当月イベント件数をテキストで追記
     const activeCollection = getActiveCollection();
     let hiddenStr = '';
     if (activeCollection) {
-        const hiddenOshis = (appSettings.oshiList || []).filter(o => !isOshiInCollection(o, activeCollection));
-        // 当月の非表示イベント件数を集計
+        const activeGroup = getActiveCollectionGroup();
         const refDate = typeof currentRefDate !== 'undefined' ? currentRefDate : new Date();
-        const y = refDate.getFullYear();
-        const m = refDate.getMonth() + 1;
-        let hiddenCount = 0;
-        hiddenOshis.forEach(oshi => {
-            if (!oshi.name) return;
-            (oshi.memorial_dates || []).forEach(md => {
-                const parsed = parseDateString(md.date);
-                if (!parsed || parsed.month !== m) return;
-                if (!md.is_annual && parsed.year && parsed.year !== y) return;
-                hiddenCount++;
-            });
-        });
+        const hiddenCount = countTickerHiddenEvents(
+            activeCollection, activeGroup, refDate.getFullYear(), refDate.getMonth() + 1);
         if (hiddenCount > 0) {
-            hiddenStr = `　🔕 コレクション外: ${hiddenCount}件`;
+            hiddenStr = activeGroup
+                ? `　🔕 表示対象外: ${hiddenCount}件`
+                : `　🔕 コレクション外: ${hiddenCount}件`;
         }
     }
 
