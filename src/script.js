@@ -2664,6 +2664,10 @@ function renderCollectionManagerList() {
         collections.forEach(collection => list.appendChild(buildCollectionRow(collection)));
     });
 
+    // モバイル: 空状態では上部のアクション行を隠し、空状態内の導線に一本化する（推し側と同じ）
+    const mobileActions = document.getElementById('mobileCollectionActions');
+    if (mobileActions) mobileActions.style.display = collections.length === 0 ? 'none' : '';
+
     updateCollectionStorageLabels();
 }
 
