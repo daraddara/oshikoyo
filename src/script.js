@@ -8924,11 +8924,21 @@ async function renderMobileGridLibrary() {
 
         // コレクション選択中はコレクション所属推しのタグに一致する画像へ絞り込む。
         // 一致が0件の場合は選択できなくなるのを避けるため全件にフォールバックする。
+        // グループ選択中はさらにグループで絞り込む（本体プール getEffectiveImagePool の
+        // Step 2/Step 3 と同じ挙動。グループ一致が0件ならコレクションの絞り込み結果へフォールバック）。
         const activeCollection = getActiveCollection();
         if (activeCollection) {
             const collectionTags = getCollectionTagSet(activeCollection);
             const filtered = allKeys.filter(k => getImageTags(k).some(t => collectionTags.has(t)));
-            if (filtered.length > 0) allKeys = filtered;
+            if (filtered.length > 0) {
+                allKeys = filtered;
+                const activeGroup = getActiveCollectionGroup();
+                if (activeGroup) {
+                    const groupTags = getCollectionGroupTagSet(activeCollection, activeGroup);
+                    const groupFiltered = filtered.filter(k => getImageTags(k).some(t => groupTags.has(t)));
+                    if (groupFiltered.length > 0) allKeys = groupFiltered;
+                }
+            }
         }
 
         for (const key of allKeys) {
