@@ -5770,8 +5770,12 @@ body.is-mobile-ui .mobile-oshi-actions {
     padding: 10px 16px 12px;
     border-bottom: 1px solid rgba(128, 128, 128, 0.1);
 }
+body.is-mobile-ui .mobile-oshi-add-row {
+    display: flex;
+    gap: 8px;
+}
 body.is-mobile-ui .mobile-oshi-add-top {
-    width: 100%;
+    flex: 1;
     padding: 10px;
     font-size: 0.9rem;
 }

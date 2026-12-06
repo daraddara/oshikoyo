@@ -278,7 +278,6 @@
                 <div class="mobile-oshi-menu-wrapper">
                     <button type="button" id="btnMobileOshiMenu" class="mobile-header-btn mobile-oshi-menu-btn" aria-label="メニュー">︙</button>
                     <div id="mobileOshiMenu" class="mobile-oshi-menu">
-                        <button type="button" id="mobileOshiMenuImport" class="mobile-oshi-menu-item">📥 インポート</button>
                         <button type="button" id="mobileOshiMenuExport" class="mobile-oshi-menu-item">📤 エクスポート</button>
                         <button type="button" id="mobileOshiMenuTemplate" class="mobile-oshi-menu-item">CSVテンプレートをDL</button>
                         <div class="mobile-oshi-menu-divider"></div>
@@ -295,7 +294,10 @@
             <div id="mobileOshiView" class="mobile-mgmt-view">
             <!-- アクションエリア（追加ボタン・検索・ソート） -->
             <div class="mobile-oshi-actions">
-                <button type="button" id="btnMobileOshiAddTop" class="btn-primary mobile-oshi-add-top">＋ 新規追加</button>
+                <div class="mobile-oshi-add-row">
+                    <button type="button" id="btnMobileOshiAddTop" class="btn-primary mobile-oshi-add-top">＋ 新規追加</button>
+                    <button type="button" id="btnMobileOshiImportTop" class="btn-secondary" title="JSON または CSV ファイルから一括インポート">📥 インポート</button>
+                </div>
                 <div class="mobile-oshi-search-row">
                     <input type="search" id="mobileOshiSearch" class="mobile-oshi-search" placeholder="名前・タグで検索" autocomplete="off" aria-label="推しを検索" />
                     <select id="mobileOshiSort" class="mobile-oshi-sort">
@@ -337,7 +339,7 @@
             <!-- コレクションビュー -->
             <div id="mobileCollectionView" class="mobile-mgmt-view" style="display:none">
                 <div class="mobile-collection-actions">
-                    <button type="button" id="btnMobileCollectionCreate" class="btn-primary mobile-collection-add-top">＋ 新規作成</button>
+                    <button type="button" id="btnMobileCollectionCreate" class="btn-primary mobile-collection-add-top">＋ 新規追加</button>
                     <button type="button" id="btnMobileCollectionImport" class="btn-secondary" title="コレクションパッケージ（.json / .json.gz）をインポート">📥 インポート</button>
                 </div>
                 <div class="mobile-collection-content">
@@ -346,10 +348,16 @@
                         <p class="oshi-empty-state__privacy-badge">🔒 データはこのデバイスだけに保存されます</p>
                         <p class="oshi-empty-state__title">まだコレクションがありません</p>
                         <ol class="oshi-empty-state__steps">
-                            <li>「新規作成」でコレクション名を決める</li>
+                            <li>「新規追加」でコレクション名を決める</li>
                             <li>そのコレクションに含める推しを選ぶ</li>
                             <li>カレンダー上部のバーで表示を切り替える</li>
                         </ol>
+                        <div class="oshi-empty-state__actions">
+                            <button type="button" id="btnMobileCollectionAddEmpty" class="btn-primary">＋ 新規追加</button>
+                        </div>
+                        <div class="oshi-empty-state__links">
+                            <button type="button" id="btnMobileCollectionImportEmpty" class="toolbar-text-link">ファイルをインポート</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1054,7 +1062,7 @@
                     コレクション単位でのファイルのエクスポート・インポートにも対応しています。
                 </p>
                 <div class="oshi-manager-toolbar">
-                    <button type="button" id="btnCollectionCreate" class="btn-primary">＋ 新規作成</button>
+                    <button type="button" id="btnCollectionCreate" class="btn-primary">＋ 新規追加</button>
                     <button type="button" id="btnCollectionImport" class="btn-secondary" title="コレクションパッケージ（.json / .json.gz）をインポート">📥 インポート</button>
                     <input type="file" id="inputCollectionImport" accept=".json,.gz" style="display:none">
                 </div>
@@ -1065,10 +1073,16 @@
                     <p class="oshi-empty-state__privacy-badge">🔒 データはこのデバイスだけに保存されます</p>
                     <p class="oshi-empty-state__title">まだコレクションがありません</p>
                     <ol class="oshi-empty-state__steps">
-                        <li>「新規作成」でコレクション名を決める</li>
+                        <li>「新規追加」でコレクション名を決める</li>
                         <li>そのコレクションに含める推しを選ぶ</li>
                         <li>カレンダー上部のバーで表示を切り替える</li>
                     </ol>
+                    <div class="oshi-empty-state__actions">
+                        <button type="button" id="btnCollectionAddEmpty" class="btn-primary">＋ 新規追加</button>
+                    </div>
+                    <div class="oshi-empty-state__links">
+                        <button type="button" id="btnCollectionImportEmpty" class="toolbar-text-link">ファイルをインポート</button>
+                    </div>
                 </div>
             </div>
             <div class="form-actions">
@@ -1081,7 +1095,7 @@
     <dialog id="collectionEditModal" class="settings-modal collection-edit-modal">
         <form method="dialog" class="settings-form">
             <div class="settings-header">
-                <h2 class="settings-title" id="collectionEditTitle">コレクションを新規作成</h2>
+                <h2 class="settings-title" id="collectionEditTitle">コレクションを新規追加</h2>
             </div>
             <div class="collection-edit-content">
                 <input type="hidden" id="collectionEditId" value="">

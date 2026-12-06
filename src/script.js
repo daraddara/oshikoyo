@@ -2669,7 +2669,7 @@ function renderCollectionManagerList() {
 
 /**
  * コレクション編集モーダルを開く。
- * @param {string|null} collectionId - 編集対象のコレクション ID（新規作成時は null）
+ * @param {string|null} collectionId - 編集対象のコレクション ID（新規追加時は null）
  * @returns {void}
  */
 function openCollectionEditForm(collectionId = null) {
@@ -2678,7 +2678,7 @@ function openCollectionEditForm(collectionId = null) {
     const collection = collectionId ? getCollections().find(t => t.id === collectionId) : null;
 
     document.getElementById('collectionEditId').value = collection ? collection.id : '';
-    document.getElementById('collectionEditTitle').textContent = collection ? 'コレクションを編集' : 'コレクションを新規作成';
+    document.getElementById('collectionEditTitle').textContent = collection ? 'コレクションを編集' : 'コレクションを新規追加';
     document.getElementById('collectionEditName').value = collection ? collection.name : '';
     const color = collection ? (collection.color || COLLECTION_DEFAULT_COLOR) : COLLECTION_DEFAULT_COLOR;
     document.getElementById('collectionEditColor').value = color;
@@ -3134,7 +3134,7 @@ async function handleCollectionImport(file) {
  * コレクションパッケージのデータを現在の設定へマージする。
  * 同名の推しは既存を再利用し、コレクション名が重複する場合は連番を付けて作成する。
  * @param {Object} json - コレクションパッケージのパース済みデータ
- * @param {string|null} [mergeIntoCollectionId] - 指定した場合、新規作成せず既存コレクションへ統合する
+ * @param {string|null} [mergeIntoCollectionId] - 指定した場合、新規追加せず既存コレクションへ統合する
  * @returns {Promise<{collectionName: string, addedOshis: number, reusedOshis: number, addedImages: number, skippedImages: number}>} 取り込み結果
  */
 async function importCollectionPackage(json, mergeIntoCollectionId = null) {
@@ -5266,6 +5266,10 @@ function initSettings() {
     });
     document.getElementById('btnCollectionCreate')?.addEventListener('click', () => openCollectionEditForm(null));
     document.getElementById('btnCollectionImport')?.addEventListener('click', () => {
+        document.getElementById('inputCollectionImport').click();
+    });
+    document.getElementById('btnCollectionAddEmpty')?.addEventListener('click', () => openCollectionEditForm(null));
+    document.getElementById('btnCollectionImportEmpty')?.addEventListener('click', () => {
         document.getElementById('inputCollectionImport').click();
     });
     document.getElementById('inputCollectionImport')?.addEventListener('change', async (e) => {
@@ -8306,6 +8310,13 @@ function renderMobileOshiPanel(preserveScroll = false) {
         addTopBtn.addEventListener('click', () => openOshiEditForm(-1));
     }
 
+    // インポートボタン（上部、PC のツールバーと同じ並び）
+    const importTopBtn = document.getElementById('btnMobileOshiImportTop');
+    if (importTopBtn && !importTopBtn.dataset.bound) {
+        importTopBtn.dataset.bound = '1';
+        importTopBtn.addEventListener('click', () => document.getElementById('inputOshiImport').click());
+    }
+
     // 空の状態ボタン
     const addEmptyBtn = document.getElementById('btnMobileOshiAddEmpty');
     if (addEmptyBtn && !addEmptyBtn.dataset.bound) {
@@ -8331,10 +8342,6 @@ function renderMobileOshiPanel(preserveScroll = false) {
         menuBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             menu.classList.toggle('is-open');
-        });
-        document.getElementById('mobileOshiMenuImport')?.addEventListener('click', () => {
-            menu.classList.remove('is-open');
-            document.getElementById('inputOshiImport').click();
         });
         document.getElementById('mobileOshiMenuExport')?.addEventListener('click', () => {
             menu.classList.remove('is-open');
@@ -8372,6 +8379,20 @@ function renderMobileOshiPanel(preserveScroll = false) {
     if (mobileCollectionImport && !mobileCollectionImport.dataset.bound) {
         mobileCollectionImport.dataset.bound = '1';
         mobileCollectionImport.addEventListener('click', () => {
+            document.getElementById('inputCollectionImport')?.click();
+        });
+    }
+
+    // コレクション空状態の作成・インポート導線（動作は上部ボタンと同一）
+    const mobileCollectionAddEmpty = document.getElementById('btnMobileCollectionAddEmpty');
+    if (mobileCollectionAddEmpty && !mobileCollectionAddEmpty.dataset.bound) {
+        mobileCollectionAddEmpty.dataset.bound = '1';
+        mobileCollectionAddEmpty.addEventListener('click', () => openCollectionEditForm(null));
+    }
+    const mobileCollectionImportEmpty = document.getElementById('btnMobileCollectionImportEmpty');
+    if (mobileCollectionImportEmpty && !mobileCollectionImportEmpty.dataset.bound) {
+        mobileCollectionImportEmpty.dataset.bound = '1';
+        mobileCollectionImportEmpty.addEventListener('click', () => {
             document.getElementById('inputCollectionImport')?.click();
         });
     }

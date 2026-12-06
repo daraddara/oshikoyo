@@ -2,7 +2,7 @@
  * コレクション管理 E2Eテスト（デスクトップ）
  *
  * テスト対象:
- * 1. コレクションの新規作成フロー（作成→一覧反映→コレクションバー表示）
+ * 1. コレクションの新規追加フロー（追加→一覧反映→コレクションバー表示）
  * 2. コレクション切替によるカレンダー記念日表示の絞り込み
  * 3. 推し編集モーダルからの所属コレクション変更
  * 4. コレクションの削除（推し本体は残ること）
@@ -108,7 +108,7 @@ test.describe('コレクション管理', () => {
 
         await page.locator('#btnCollectionCreate').click();
         await expect(page.locator('#collectionEditModal')).toBeVisible();
-        await expect(page.locator('#collectionEditTitle')).toHaveText('コレクションを新規作成');
+        await expect(page.locator('#collectionEditTitle')).toHaveText('コレクションを新規追加');
 
         await page.locator('#collectionEditName').fill('推しグループ1');
         // アリスのみを所属させる
