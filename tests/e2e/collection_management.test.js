@@ -270,7 +270,7 @@ test.describe('コレクション管理', () => {
         });
         await openCollectionManager(page);
 
-        await page.locator('.collection-row', { hasText: '削除対象' })
+        await page.locator('#collectionManagerList .collection-row', { hasText: '削除対象' })
             .locator('button[aria-label*="削除"]').click();
         await page.locator('.confirm-dialog button', { hasText: '削除する' }).click();
 
@@ -304,7 +304,7 @@ test.describe('コレクション管理', () => {
         await page.waitForLoadState('networkidle');
         await openCollectionManager(page);
 
-        const rowA = page.locator('.collection-row', { hasText: 'チームA' });
+        const rowA = page.locator('#collectionManagerList .collection-row', { hasText: 'チームA' });
         // 一致は画像1と画像3の2枚、うち専有は画像1のみ
         await expect(rowA.locator('.collection-row__storage')).toContainText('画像2枚');
         await expect(rowA.locator('.collection-row__storage')).toContainText('専有');
@@ -325,7 +325,7 @@ test.describe('コレクション管理', () => {
         await page.waitForLoadState('networkidle');
         await openCollectionManager(page);
 
-        const rowA = page.locator('.collection-row', { hasText: 'チームA' });
+        const rowA = page.locator('#collectionManagerList .collection-row', { hasText: 'チームA' });
         await expect(rowA.locator('.collection-row__storage')).toContainText('すべて共有');
         // 「降ろす」ボタンは廃止され、行のボタンはエクスポートに統合されていること
         await expect(rowA.locator('.collection-row__detach')).toHaveCount(0);
@@ -358,7 +358,7 @@ test.describe('コレクション管理', () => {
         await page.waitForLoadState('networkidle');
         await openCollectionManager(page);
 
-        const rowA = page.locator('.collection-row', { hasText: 'チームA' });
+        const rowA = page.locator('#collectionManagerList .collection-row', { hasText: 'チームA' });
         await rowA.locator('button', { hasText: 'エクスポート' }).click();
         await expect(page.locator('#collectionExportRun')).toBeVisible();
 
@@ -410,7 +410,7 @@ test.describe('コレクション管理', () => {
         await page.waitForLoadState('networkidle');
         await openCollectionManager(page);
 
-        const rowA = page.locator('.collection-row', { hasText: 'チームA' });
+        const rowA = page.locator('#collectionManagerList .collection-row', { hasText: 'チームA' });
         await rowA.locator('button', { hasText: 'エクスポート' }).click();
         await expect(page.locator('#collectionExportRun')).toBeVisible();
         await page.locator('#collectionExportGz').click();
@@ -449,7 +449,7 @@ test.describe('コレクション管理', () => {
         await page.waitForLoadState('networkidle');
         await openCollectionManager(page);
 
-        const rowA = page.locator('.collection-row', { hasText: 'チームA' });
+        const rowA = page.locator('#collectionManagerList .collection-row', { hasText: 'チームA' });
         await rowA.locator('button', { hasText: 'エクスポート' }).click();
         await expect(page.locator('#collectionExportRun')).toBeVisible();
         await page.locator('#collectionExportGz').click();
