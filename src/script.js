@@ -7519,14 +7519,17 @@ function renderCollectionBar() {
     if (!bar) return;
 
     const collections = getCollections();
+    const wrapper = document.getElementById('filterBars');
 
     if (collections.length === 0) {
         bar.style.display = 'none';
         bar.innerHTML = '';
+        if (wrapper) wrapper.style.display = 'none';
         renderCollectionGroupBar();
         return;
     }
 
+    if (wrapper) wrapper.style.display = 'flex';
     bar.style.display = 'flex';
     bar.innerHTML = '';
 

@@ -5428,6 +5428,28 @@ body.is-mobile-ui .focus-filter-bar {
     justify-content: flex-start;
 }
 
+/* コレクションバー＋グループバーの共通コンテナ。
+ * セクションの flex gap はコンテナの外側にだけ効き、段間はここの gap で決まる */
+.filter-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: center;
+}
+
+body.is-mobile-ui .filter-bars {
+    align-items: stretch;
+}
+
+/* 没入モード（ミニ表示）ではバーごとコンテナも隠す。オーバーレイ表示時は戻す */
+body.is-immersive .filter-bars {
+    display: none !important;
+}
+
+body.is-immersive.show-overlay .filter-bars {
+    display: flex !important;
+}
+
 /* コレクションバー2段目: グループ絞り込み */
 .collection-group-bar {
     padding-top: 0;
