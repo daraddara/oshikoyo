@@ -30,8 +30,8 @@ async function handleClearAllOshis() {
     });
     if (ok) {
         appSettings.oshiList = [];
-        // 推しが全て消えるため、全テーマの所属リストも空にする
-        (appSettings.themes || []).forEach(theme => { theme.oshiIds = []; });
+        // 推しが全て消えるため、全コレクションの所属リストも空にする
+        (appSettings.collections || []).forEach(collection => { collection.oshiIds = []; });
         saveSettingsSilently();
         updateView();
         renderOshiTable();
@@ -83,13 +83,12 @@ const DEFAULT_SETTINGS = {
     // Holiday API Settings
     externalHolidays: {},              // { "YYYY-MM-DD": "祝日名" }
     lastHolidayUpdate: null,           // Timestamp
-    // Focus Mode（レガシー: テーマ機能へ移行済み。マイグレーション用に保持）
+    // Focus Mode（レガシー: コレクション機能へ移行済み。マイグレーション用に保持）
     activeFilter: null,                // string | null — 選択中グループ名
-    // Theme（推しをまとめたデータセット）
-    themes: [],                        // [{ id, name, color, oshiIds: string[] }]
-    activeThemeId: null,               // string | null — 選択中テーマID
-    activeThemeGroup: null,            // string | null — 選択中テーマ内のグループ絞り込み
-    themesMigratedFromGroups: false,   // 旧グループからのテーマ自動生成を実施済みか
+    // Collection（推しをまとめたデータセット）
+    collections: [],                        // [{ id, name, color, oshiIds: string[] }]
+    activeCollectionId: null,               // string | null — 選択中コレクションID
+    activeCollectionGroup: null,            // string | null — 選択中コレクション内のグループ絞り込み
 };
 
 // --- IndexedDB Management ---
@@ -1106,11 +1105,11 @@ function renderCalendar(container, year, month) {
     }
 
     // Pre-calculate parsed memorial dates and styles for each oshi
-    const activeTheme = getActiveTheme();
-    const activeGroup = getActiveThemeGroup();
+    const activeCollection = getActiveCollection();
+    const activeGroup = getActiveCollectionGroup();
     const oshiEventDates = (appSettings.oshiList || []).map(oshi => {
-        // テーマ選択中: 所属していない推しは非表示
-        if (!isOshiInTheme(oshi, activeTheme)) return null;
+        // コレクション選択中: 所属していない推しは非表示
+        if (!isOshiInCollection(oshi, activeCollection)) return null;
         // グループ選択中: そのグループ以外の推しは非表示
         if (activeGroup && (oshi.group || '').trim() !== activeGroup) return null;
 
@@ -1346,7 +1345,7 @@ function updateView() {
 
     updateMediaArea('layout');
     updateTickerBar();
-    renderThemeBar();
+    renderCollectionBar();
 }
 
 // --- Media Logic ---
@@ -1358,13 +1357,13 @@ function renderOshiList() {
     if (countEl) {
         countEl.textContent = (appSettings.oshiList || []).length;
     }
-    renderThemeCount();
+    renderCollectionCount();
 }
 
-/** 設定画面（デスクトップ／モバイル）のテーマ登録数表示を更新する */
-function renderThemeCount() {
-    const count = getThemes().length;
-    ['themeCount', 'msThemeCount'].forEach(id => {
+/** 設定画面（デスクトップ／モバイル）のコレクション登録数表示を更新する */
+function renderCollectionCount() {
+    const count = getCollections().length;
+    ['collectionCount', 'msCollectionCount'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.textContent = count;
     });
@@ -1402,18 +1401,18 @@ function getOrderedImageKeys(dbKeys) {
     return ordered;
 }
 
-// --- Theme Logic ---
-// テーマ = 推しをまとめたデータセット。カレンダーの記念日表示と画像プールを
-// テーマ単位で絞り込み、インポート／エクスポートの単位としても利用する。
+// --- Collection Logic ---
+// コレクション = 推しをまとめたデータセット。カレンダーの記念日表示と画像プールを
+// コレクション単位で絞り込み、インポート／エクスポートの単位としても利用する。
 
-/** テーマ名の最大文字数 */
-const THEME_NAME_MAX = 30;
-/** テーマの既定カラー */
-const THEME_DEFAULT_COLOR = '#f472b6';
+/** コレクション名の最大文字数 */
+const COLLECTION_NAME_MAX = 30;
+/** コレクションの既定カラー */
+const COLLECTION_DEFAULT_COLOR = '#f472b6';
 
 /**
  * 衝突しにくい一意な ID を生成する。
- * @param {string} prefix - ID の接頭辞（'th' | 'os'）
+ * @param {string} prefix - ID の接頭辞（'co' | 'os'）
  * @returns {string} 生成された ID
  */
 function generateEntityId(prefix) {
@@ -1437,24 +1436,24 @@ function ensureOshiIds(oshiList) {
 }
 
 /**
- * テーマ配列を正規化する。不正な要素を除去し、存在しない推し ID の参照も取り除く。
- * @param {Array<Object>} themes - 検証対象のテーマ配列
+ * コレクション配列を正規化する。不正な要素を除去し、存在しない推し ID の参照も取り除く。
+ * @param {Array<Object>} collections - 検証対象のコレクション配列
  * @param {Array<Object>} oshiList - 参照先の推しリスト
- * @returns {Array<Object>} 正規化されたテーマ配列
+ * @returns {Array<Object>} 正規化されたコレクション配列
  */
-function normalizeThemes(themes, oshiList) {
-    if (!Array.isArray(themes)) return [];
+function normalizeCollections(collections, oshiList) {
+    if (!Array.isArray(collections)) return [];
     const validOshiIds = new Set((oshiList || []).map(o => o && o.id).filter(Boolean));
     const seenIds = new Set();
-    return themes.reduce((acc, t) => {
+    return collections.reduce((acc, t) => {
         if (!t || typeof t !== 'object') return acc;
-        const name = typeof t.name === 'string' ? t.name.trim().slice(0, THEME_NAME_MAX) : '';
+        const name = typeof t.name === 'string' ? t.name.trim().slice(0, COLLECTION_NAME_MAX) : '';
         if (!name) return acc;
         let id = typeof t.id === 'string' && t.id ? t.id : '';
-        if (!id || seenIds.has(id)) id = generateEntityId('th');
+        if (!id || seenIds.has(id)) id = generateEntityId('co');
         seenIds.add(id);
         const color = (typeof t.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(t.color))
-            ? t.color.toLowerCase() : THEME_DEFAULT_COLOR;
+            ? t.color.toLowerCase() : COLLECTION_DEFAULT_COLOR;
         const oshiIds = Array.isArray(t.oshiIds)
             ? [...new Set(t.oshiIds.filter(id2 => typeof id2 === 'string' && validOshiIds.has(id2)))]
             : [];
@@ -1464,55 +1463,55 @@ function normalizeThemes(themes, oshiList) {
 }
 
 /**
- * 登録済みテーマの一覧を返す。
- * @returns {Array<Object>} テーマ配列
+ * 登録済みコレクションの一覧を返す。
+ * @returns {Array<Object>} コレクション配列
  */
-function getThemes() {
-    return Array.isArray(appSettings.themes) ? appSettings.themes : [];
+function getCollections() {
+    return Array.isArray(appSettings.collections) ? appSettings.collections : [];
 }
 
 /**
- * 現在選択中のテーマを返す。未選択（すべて表示）の場合は null。
- * @returns {Object|null} アクティブなテーマ
+ * 現在選択中のコレクションを返す。未選択（すべて表示）の場合は null。
+ * @returns {Object|null} アクティブなコレクション
  */
-function getActiveTheme() {
-    const id = appSettings.activeThemeId;
+function getActiveCollection() {
+    const id = appSettings.activeCollectionId;
     if (!id) return null;
-    return getThemes().find(t => t.id === id) || null;
+    return getCollections().find(t => t.id === id) || null;
 }
 
 /**
- * 指定した推しがテーマに所属しているか判定する。
+ * 指定した推しがコレクションに所属しているか判定する。
  * @param {Object} oshi - 判定対象の推し
- * @param {Object|null} theme - テーマ（null の場合は常に true）
+ * @param {Object|null} collection - コレクション（null の場合は常に true）
  * @returns {boolean} 所属していれば true
  */
-function isOshiInTheme(oshi, theme) {
-    if (!theme) return true;
+function isOshiInCollection(oshi, collection) {
+    if (!collection) return true;
     if (!oshi || !oshi.id) return false;
-    return theme.oshiIds.includes(oshi.id);
+    return collection.oshiIds.includes(oshi.id);
 }
 
 /**
- * テーマに所属する推しオブジェクトの配列を返す。
- * @param {Object|null} theme - 対象テーマ
+ * コレクションに所属する推しオブジェクトの配列を返す。
+ * @param {Object|null} collection - 対象コレクション
  * @returns {Array<Object>} 所属する推しの配列
  */
-function getThemeOshis(theme) {
-    if (!theme) return appSettings.oshiList || [];
-    return (appSettings.oshiList || []).filter(o => isOshiInTheme(o, theme));
+function getCollectionOshis(collection) {
+    if (!collection) return appSettings.oshiList || [];
+    return (appSettings.oshiList || []).filter(o => isOshiInCollection(o, collection));
 }
 
 /**
- * テーマに所属する推しのグループ名一覧を返す（出現順・重複なし）。
+ * コレクションに所属する推しのグループ名一覧を返す（出現順・重複なし）。
  * 空欄のグループは含めない。
- * @param {Object|null} theme - 対象テーマ
+ * @param {Object|null} collection - 対象コレクション
  * @returns {Array<string>} グループ名の配列
  */
-function getThemeGroups(theme) {
+function getCollectionGroups(collection) {
     const seen = new Set();
     const groups = [];
-    getThemeOshis(theme).forEach(o => {
+    getCollectionOshis(collection).forEach(o => {
         const group = (o.group || '').trim();
         if (group && !seen.has(group)) {
             seen.add(group);
@@ -1524,28 +1523,28 @@ function getThemeGroups(theme) {
 
 /**
  * 現在選択中のグループ絞り込みを返す。
- * テーマ未選択、またはそのテーマに存在しないグループを指している場合は null。
+ * コレクション未選択、またはそのコレクションに存在しないグループを指している場合は null。
  * @returns {string|null} グループ名、または null（絞り込みなし）
  */
-function getActiveThemeGroup() {
-    const theme = getActiveTheme();
-    if (!theme) return null;
-    const group = appSettings.activeThemeGroup;
+function getActiveCollectionGroup() {
+    const collection = getActiveCollection();
+    if (!collection) return null;
+    const group = appSettings.activeCollectionGroup;
     if (typeof group !== 'string' || !group) return null;
-    return getThemeGroups(theme).includes(group) ? group : null;
+    return getCollectionGroups(collection).includes(group) ? group : null;
 }
 
 /**
- * テーマに紐づく画像照合用の文字列集合を返す。
- * テーマ名、所属推しの名前・タグ・所属グループを含むため、
- * テーマ名やグループ名だけをタグ付けした集合写真なども一致する。
- * @param {Object|null} theme - 対象テーマ
+ * コレクションに紐づく画像照合用の文字列集合を返す。
+ * コレクション名、所属推しの名前・タグ・所属グループを含むため、
+ * コレクション名やグループ名だけをタグ付けした集合写真なども一致する。
+ * @param {Object|null} collection - 対象コレクション
  * @returns {Set<string>} 照合用タグ集合
  */
-function getThemeTagSet(theme) {
+function getCollectionTagSet(collection) {
     const tags = new Set();
-    if (theme && theme.name) tags.add(theme.name);
-    getThemeOshis(theme).forEach(o => {
+    if (collection && collection.name) tags.add(collection.name);
+    getCollectionOshis(collection).forEach(o => {
         if (o.name) tags.add(o.name);
         (o.tags || []).forEach(t => { if (t) tags.add(t); });
         const group = (o.group || '').trim();
@@ -1555,16 +1554,16 @@ function getThemeTagSet(theme) {
 }
 
 /**
- * テーマ内のグループに紐づく画像照合用の文字列集合を返す。
- * グループ名と、そのグループに属する推し（テーマ所属内）の名前・タグを含む。
- * @param {Object|null} theme - 対象テーマ
+ * コレクション内のグループに紐づく画像照合用の文字列集合を返す。
+ * グループ名と、そのグループに属する推し（コレクション所属内）の名前・タグを含む。
+ * @param {Object|null} collection - 対象コレクション
  * @param {string|null} group - グループ名
  * @returns {Set<string>} 照合用タグ集合
  */
-function getThemeGroupTagSet(theme, group) {
+function getCollectionGroupTagSet(collection, group) {
     const tags = new Set();
     if (group) tags.add(group);
-    getThemeOshis(theme)
+    getCollectionOshis(collection)
         .filter(o => (o.group || '').trim() === group)
         .forEach(o => {
             if (o.name) tags.add(o.name);
@@ -1574,59 +1573,59 @@ function getThemeGroupTagSet(theme, group) {
 }
 
 /**
- * アクティブテーマを適用した表示対象の推し一覧を返す。
+ * アクティブコレクションを適用した表示対象の推し一覧を返す。
  * @returns {Array<Object>} 表示対象の推し配列
  */
 function getVisibleOshiList() {
-    return getThemeOshis(getActiveTheme());
+    return getCollectionOshis(getActiveCollection());
 }
 
 /**
- * 指定した推しが所属するテーマ ID の配列を返す。
+ * 指定した推しが所属するコレクション ID の配列を返す。
  * @param {string} oshiId - 推しの ID
- * @returns {Array<string>} 所属テーマ ID の配列
+ * @returns {Array<string>} 所属コレクション ID の配列
  */
-function getThemeIdsForOshi(oshiId) {
+function getCollectionIdsForOshi(oshiId) {
     if (!oshiId) return [];
-    return getThemes().filter(t => t.oshiIds.includes(oshiId)).map(t => t.id);
+    return getCollections().filter(t => t.oshiIds.includes(oshiId)).map(t => t.id);
 }
 
 /**
- * 指定した推しの所属テーマを与えられた ID 集合で置き換える。
+ * 指定した推しの所属コレクションを与えられた ID 集合で置き換える。
  * @param {string} oshiId - 推しの ID
- * @param {Array<string>} themeIds - 所属させるテーマ ID の配列
+ * @param {Array<string>} collectionIds - 所属させるコレクション ID の配列
  * @returns {void}
  */
-function setThemesForOshi(oshiId, themeIds) {
+function setCollectionsForOshi(oshiId, collectionIds) {
     if (!oshiId) return;
-    const target = new Set(themeIds || []);
-    getThemes().forEach(theme => {
-        const has = theme.oshiIds.includes(oshiId);
-        if (target.has(theme.id) && !has) {
-            theme.oshiIds.push(oshiId);
-        } else if (!target.has(theme.id) && has) {
-            theme.oshiIds = theme.oshiIds.filter(id => id !== oshiId);
+    const target = new Set(collectionIds || []);
+    getCollections().forEach(collection => {
+        const has = collection.oshiIds.includes(oshiId);
+        if (target.has(collection.id) && !has) {
+            collection.oshiIds.push(oshiId);
+        } else if (!target.has(collection.id) && has) {
+            collection.oshiIds = collection.oshiIds.filter(id => id !== oshiId);
         }
     });
 }
 
 /**
- * 各テーマが参照する画像の枚数・容量を集計する。
+ * 各コレクションが参照する画像の枚数・容量を集計する。
  *
- * 画像はタグ経由の間接参照のため、複数テーマに一致する画像は「共有」、
- * 単一テーマにしか一致しない画像は「専有」として区別する。
- * 端末から降ろせる（削除しても他テーマに影響しない）のは専有画像のみ。
+ * 画像はタグ経由の間接参照のため、複数コレクションに一致する画像は「共有」、
+ * 単一コレクションにしか一致しない画像は「専有」として区別する。
+ * 端末から降ろせる（削除しても他コレクションに影響しない）のは専有画像のみ。
  *
- * @param {Object} theme - 集計対象のテーマ
+ * @param {Object} collection - 集計対象のコレクション
  * @param {Map<number, number>} sizeMap - 画像キー → バイト数のマップ
  * @param {Array<string>} imageKeys - 集計対象の画像キー一覧
  * @returns {{imageCount: number, totalBytes: number, exclusiveKeys: Array<number>, exclusiveBytes: number}} 集計結果
  */
-function computeThemeStorage(theme, sizeMap, imageKeys) {
-    const targetTags = getThemeTagSet(theme);
-    const otherTagSets = getThemes()
-        .filter(t => t.id !== theme.id)
-        .map(t => getThemeTagSet(t));
+function computeCollectionStorage(collection, sizeMap, imageKeys) {
+    const targetTags = getCollectionTagSet(collection);
+    const otherTagSets = getCollections()
+        .filter(t => t.id !== collection.id)
+        .map(t => getCollectionTagSet(t));
 
     let totalBytes = 0, exclusiveBytes = 0, imageCount = 0;
     const exclusiveKeys = [];
@@ -1662,62 +1661,31 @@ function formatBytes(bytes) {
 }
 
 /**
- * 削除された推しの ID を全テーマの所属リストから取り除く。
+ * 削除された推しの ID を全コレクションの所属リストから取り除く。
  * @param {string} oshiId - 削除された推しの ID
  * @returns {void}
  */
-function removeOshiFromThemes(oshiId) {
+function removeOshiFromCollections(oshiId) {
     if (!oshiId) return;
-    getThemes().forEach(theme => {
-        theme.oshiIds = theme.oshiIds.filter(id => id !== oshiId);
+    getCollections().forEach(collection => {
+        collection.oshiIds = collection.oshiIds.filter(id => id !== oshiId);
     });
 }
 
 /**
- * 既存テーマと重複しない名前を返す（重複時は末尾に連番を付与）。
+ * 既存コレクションと重複しない名前を返す（重複時は末尾に連番を付与）。
  * @param {string} baseName - 希望する名前
- * @param {Array<Object>} [themes] - 比較対象のテーマ配列
- * @returns {string} 一意なテーマ名
+ * @param {Array<Object>} [collections] - 比較対象のコレクション配列
+ * @returns {string} 一意なコレクション名
  */
-function getUniqueThemeName(baseName, themes = getThemes()) {
-    const existing = new Set(themes.map(t => t.name));
+function getUniqueCollectionName(baseName, collections = getCollections()) {
+    const existing = new Set(collections.map(t => t.name));
     if (!existing.has(baseName)) return baseName;
     for (let i = 2; i < 1000; i++) {
-        const candidate = `${baseName} (${i})`.slice(0, THEME_NAME_MAX);
+        const candidate = `${baseName} (${i})`.slice(0, COLLECTION_NAME_MAX);
         if (!existing.has(candidate)) return candidate;
     }
     return baseName;
-}
-
-/**
- * 既存の「所属グループ」からテーマを自動生成する（初回マイグレーション用）。
- * 一度実行するとフラグが立ち、以降はテーマを削除しても再生成しない。
- * @param {Object} settings - マイグレーション対象の設定オブジェクト
- * @returns {void}
- */
-function migrateGroupsToThemes(settings) {
-    if (settings.themesMigratedFromGroups) return;
-    settings.themesMigratedFromGroups = true;
-    if (!Array.isArray(settings.themes) || settings.themes.length > 0) return;
-    const groupOrder = [];
-    const byGroup = new Map();
-    (settings.oshiList || []).forEach(oshi => {
-        const group = (oshi.group || '').trim();
-        if (!group) return;
-        if (!byGroup.has(group)) { byGroup.set(group, []); groupOrder.push(group); }
-        byGroup.get(group).push(oshi.id);
-    });
-    settings.themes = groupOrder.map(name => ({
-        id: generateEntityId('th'),
-        name: name.slice(0, THEME_NAME_MAX),
-        color: THEME_DEFAULT_COLOR,
-        oshiIds: byGroup.get(name),
-    }));
-    // 旧フォーカスモードの選択状態を引き継ぐ
-    if (typeof settings.activeFilter === 'string' && settings.activeFilter) {
-        const matched = settings.themes.find(t => t.name === settings.activeFilter);
-        if (matched) settings.activeThemeId = matched.id;
-    }
 }
 
 // --- Memorial Tag Logic ---
@@ -1756,16 +1724,16 @@ function getEffectiveImagePool(orderedKeys) {
         }
     }
 
-    // Step 2: テーマフィルター（セカンダリ）
-    const activeTheme = getActiveTheme();
-    if (activeTheme) {
-        const themeTags = getThemeTagSet(activeTheme);
-        const filtered = pool.filter(id => getImageTags(id).some(t => themeTags.has(t)));
+    // Step 2: コレクションフィルター（セカンダリ）
+    const activeCollection = getActiveCollection();
+    if (activeCollection) {
+        const collectionTags = getCollectionTagSet(activeCollection);
+        const filtered = pool.filter(id => getImageTags(id).some(t => collectionTags.has(t)));
         if (filtered.length > 0) {
-            // Step 3: グループフィルター（テーマフィルターの上に重ねる）
-            const activeGroup = getActiveThemeGroup();
+            // Step 3: グループフィルター（コレクションフィルターの上に重ねる）
+            const activeGroup = getActiveCollectionGroup();
             if (activeGroup) {
-                const groupTags = getThemeGroupTagSet(activeTheme, activeGroup);
+                const groupTags = getCollectionGroupTagSet(activeCollection, activeGroup);
                 const groupFiltered = filtered.filter(id =>
                     getImageTags(id).some(t => groupTags.has(t)));
                 if (groupFiltered.length > 0) return groupFiltered;
@@ -1773,7 +1741,7 @@ function getEffectiveImagePool(orderedKeys) {
             }
             return filtered;
         }
-        // マッチなしはフォールバック（テーマフィルター無視）
+        // マッチなしはフォールバック（コレクションフィルター無視）
     }
 
     return pool;
@@ -1980,7 +1948,7 @@ function renderOshiTable() {
             });
             if (ok) {
                 const [removed] = appSettings.oshiList.splice(index, 1);
-                removeOshiFromThemes(removed?.id);
+                removeOshiFromCollections(removed?.id);
                 renderOshiTable();
                 renderOshiList();
             }
@@ -2413,8 +2381,8 @@ function openOshiEditForm(index = -1) {
         groupEl.value = (index >= 0 ? appSettings.oshiList[index]?.group : '') || '';
     }
 
-    // 所属テーマのチェックボックスを描画
-    renderOshiEditThemes(index >= 0 ? appSettings.oshiList[index]?.id : null);
+    // 所属コレクションのチェックボックスを描画
+    renderOshiEditCollections(index >= 0 ? appSettings.oshiList[index]?.id : null);
 
     // タグ入力UIを初期化
     updateTagDatalist();
@@ -2446,7 +2414,7 @@ function openOshiEditForm(index = -1) {
                 if (ok) {
                     document.getElementById('oshiEditModal').close();
                     const [removed] = appSettings.oshiList.splice(index, 1);
-                    removeOshiFromThemes(removed?.id);
+                    removeOshiFromCollections(removed?.id);
                     renderOshiTable();
                     renderOshiList();
                     renderMobileOshiPanel();
@@ -2524,10 +2492,10 @@ function saveOshiFromForm() {
         appSettings.oshiList.push(oshiData);
     }
 
-    // 所属テーマのチェック状態を反映
-    const themeChecks = [...document.querySelectorAll('#oshiEditThemes input[type="checkbox"]')];
-    if (themeChecks.length > 0) {
-        setThemesForOshi(oshiData.id, themeChecks.filter(c => c.checked).map(c => c.value));
+    // 所属コレクションのチェック状態を反映
+    const collectionChecks = [...document.querySelectorAll('#oshiEditCollections input[type="checkbox"]')];
+    if (collectionChecks.length > 0) {
+        setCollectionsForOshi(oshiData.id, collectionChecks.filter(c => c.checked).map(c => c.value));
     }
 
     document.getElementById('oshiEditModal').close();
@@ -2538,36 +2506,36 @@ function saveOshiFromForm() {
     updateView();
 }
 
-// --- Theme UI ---
+// --- Collection UI ---
 
 /**
- * 推し編集モーダル内の「所属テーマ」チェックボックス群を描画する。
+ * 推し編集モーダル内の「所属コレクション」チェックボックス群を描画する。
  * @param {string|null} oshiId - 編集中の推しの ID（新規追加時は null）
  * @returns {void}
  */
-function renderOshiEditThemes(oshiId) {
-    const wrap = document.getElementById('oshiEditThemes');
+function renderOshiEditCollections(oshiId) {
+    const wrap = document.getElementById('oshiEditCollections');
     if (!wrap) return;
     wrap.innerHTML = '';
 
-    const themes = getThemes();
-    const emptyEl = document.getElementById('oshiEditThemesEmpty');
-    if (emptyEl) emptyEl.style.display = themes.length === 0 ? '' : 'none';
-    if (themes.length === 0) return;
+    const collections = getCollections();
+    const emptyEl = document.getElementById('oshiEditCollectionsEmpty');
+    if (emptyEl) emptyEl.style.display = collections.length === 0 ? '' : 'none';
+    if (collections.length === 0) return;
 
-    const belongs = new Set(oshiId ? getThemeIdsForOshi(oshiId) : []);
-    themes.forEach(theme => {
+    const belongs = new Set(oshiId ? getCollectionIdsForOshi(oshiId) : []);
+    collections.forEach(collection => {
         const label = document.createElement('label');
-        label.className = 'theme-check';
-        label.style.setProperty('--theme-chip-color', theme.color || THEME_DEFAULT_COLOR);
+        label.className = 'collection-check';
+        label.style.setProperty('--collection-chip-color', collection.color || COLLECTION_DEFAULT_COLOR);
 
         const input = document.createElement('input');
         input.type = 'checkbox';
-        input.value = theme.id;
-        input.checked = belongs.has(theme.id);
+        input.value = collection.id;
+        input.checked = belongs.has(collection.id);
 
         const span = document.createElement('span');
-        span.textContent = theme.name;
+        span.textContent = collection.name;
 
         label.append(input, span);
         wrap.appendChild(label);
@@ -2575,34 +2543,34 @@ function renderOshiEditThemes(oshiId) {
 }
 
 /**
- * テーマ管理モーダルを開く。
+ * コレクション管理モーダルを開く。
  * @returns {void}
  */
-function openThemeManager() {
-    const modal = document.getElementById('themeManagerModal');
+function openCollectionManager() {
+    const modal = document.getElementById('collectionManagerModal');
     if (!modal) return;
-    renderThemeManagerList();
+    renderCollectionManagerList();
     if (!modal.open) modal.showModal();
 }
 
 /**
- * テーマ一覧の各行に画像使用量を非同期で反映する。
+ * コレクション一覧の各行に画像使用量を非同期で反映する。
  * 一覧の描画をブロックしないよう、集計完了後に後追いで書き込む。
  * @returns {Promise<void>}
  */
-async function updateThemeStorageLabels() {
-    const list = document.getElementById('themeManagerList');
-    if (!list || getThemes().length === 0) return;
+async function updateCollectionStorageLabels() {
+    const list = document.getElementById('collectionManagerList');
+    if (!list || getCollections().length === 0) return;
 
     try {
         const sizeMap = await localImageDB.getAllSizes();
         const imageKeys = [...sizeMap.keys()];
 
-        getThemes().forEach(theme => {
-            const row = list.querySelector(`[data-theme-id="${theme.id}"]`);
+        getCollections().forEach(collection => {
+            const row = list.querySelector(`[data-collection-id="${collection.id}"]`);
             if (!row) return;
-            const stat = computeThemeStorage(theme, sizeMap, imageKeys);
-            const labelEl = row.querySelector('.theme-row__storage');
+            const stat = computeCollectionStorage(collection, sizeMap, imageKeys);
+            const labelEl = row.querySelector('.collection-row__storage');
             if (labelEl) {
                 labelEl.textContent = stat.imageCount === 0
                     ? '画像なし'
@@ -2611,107 +2579,107 @@ async function updateThemeStorageLabels() {
             }
         });
     } catch (e) {
-        console.error('テーマ使用量の集計に失敗しました', e);
+        console.error('コレクション使用量の集計に失敗しました', e);
     }
 }
 
 /**
- * テーマ管理モーダル内のテーマ一覧を描画する。
+ * コレクション管理モーダル内のコレクション一覧を描画する。
  * @returns {void}
  */
-function renderThemeManagerList() {
-    const list = document.getElementById('themeManagerList');
-    const empty = document.getElementById('themeManagerEmpty');
+function renderCollectionManagerList() {
+    const list = document.getElementById('collectionManagerList');
+    const empty = document.getElementById('collectionManagerEmpty');
     if (!list) return;
-    // テーマの作成・削除・インポート直後も、背面で開いている設定画面の
+    // コレクションの作成・削除・インポート直後も、背面で開いている設定画面の
     // 登録数を即時同期する。設定画面の再オープンに依存させない。
-    renderThemeCount();
+    renderCollectionCount();
     list.innerHTML = '';
 
-    const themes = getThemes();
-    if (empty) empty.style.display = themes.length === 0 ? '' : 'none';
+    const collections = getCollections();
+    if (empty) empty.style.display = collections.length === 0 ? '' : 'none';
 
-    themes.forEach(theme => {
+    collections.forEach(collection => {
         const row = document.createElement('div');
-        row.className = 'theme-row';
-        row.dataset.themeId = theme.id;
-        row.style.setProperty('--theme-chip-color', theme.color || THEME_DEFAULT_COLOR);
+        row.className = 'collection-row';
+        row.dataset.collectionId = collection.id;
+        row.style.setProperty('--collection-chip-color', collection.color || COLLECTION_DEFAULT_COLOR);
 
         const info = document.createElement('div');
-        info.className = 'theme-row__info';
+        info.className = 'collection-row__info';
         const nameEl = document.createElement('span');
-        nameEl.className = 'theme-row__name';
-        nameEl.textContent = theme.name;
+        nameEl.className = 'collection-row__name';
+        nameEl.textContent = collection.name;
         const countEl = document.createElement('span');
-        countEl.className = 'theme-row__count';
-        countEl.textContent = `${theme.oshiIds.length}人`;
+        countEl.className = 'collection-row__count';
+        countEl.textContent = `${collection.oshiIds.length}人`;
         const storageEl = document.createElement('span');
-        storageEl.className = 'theme-row__storage';
+        storageEl.className = 'collection-row__storage';
         storageEl.textContent = '集計中...';
         info.append(nameEl, countEl, storageEl);
 
         const actions = document.createElement('div');
-        actions.className = 'theme-row__actions';
+        actions.className = 'collection-row__actions';
 
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'btn-secondary btn-sm';
         editBtn.textContent = '編集';
-        editBtn.addEventListener('click', () => openThemeEditForm(theme.id));
+        editBtn.addEventListener('click', () => openCollectionEditForm(collection.id));
 
         const exportBtn = document.createElement('button');
         exportBtn.type = 'button';
         exportBtn.className = 'btn-secondary btn-sm';
         exportBtn.textContent = '📤 エクスポート';
-        exportBtn.addEventListener('click', () => showThemeExportDialog(theme.id));
+        exportBtn.addEventListener('click', () => showCollectionExportDialog(collection.id));
 
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'btn-danger-outline btn-sm';
         delBtn.textContent = '🗑️';
-        delBtn.setAttribute('aria-label', `テーマ「${theme.name}」を削除`);
-        delBtn.addEventListener('click', () => deleteThemeById(theme.id));
+        delBtn.setAttribute('aria-label', `コレクション「${collection.name}」を削除`);
+        delBtn.addEventListener('click', () => deleteCollectionById(collection.id));
 
         actions.append(editBtn, exportBtn, delBtn);
         row.append(info, actions);
         list.appendChild(row);
     });
 
-    updateThemeStorageLabels();
+    updateCollectionStorageLabels();
 }
 
 /**
- * テーマ編集モーダルを開く。
- * @param {string|null} themeId - 編集対象のテーマ ID（新規作成時は null）
+ * コレクション編集モーダルを開く。
+ * @param {string|null} collectionId - 編集対象のコレクション ID（新規作成時は null）
  * @returns {void}
  */
-function openThemeEditForm(themeId = null) {
-    const modal = document.getElementById('themeEditModal');
+function openCollectionEditForm(collectionId = null) {
+    const modal = document.getElementById('collectionEditModal');
     if (!modal) return;
-    const theme = themeId ? getThemes().find(t => t.id === themeId) : null;
+    const collection = collectionId ? getCollections().find(t => t.id === collectionId) : null;
 
-    document.getElementById('themeEditId').value = theme ? theme.id : '';
-    document.getElementById('themeEditTitle').textContent = theme ? 'テーマを編集' : 'テーマを新規作成';
-    document.getElementById('themeEditName').value = theme ? theme.name : '';
-    const color = theme ? (theme.color || THEME_DEFAULT_COLOR) : THEME_DEFAULT_COLOR;
-    document.getElementById('themeEditColor').value = color;
-    const chipEl = document.getElementById('themeColorChip');
-    const pickerEl = document.getElementById('themeColorPicker');
+    document.getElementById('collectionEditId').value = collection ? collection.id : '';
+    document.getElementById('collectionEditTitle').textContent = collection ? 'コレクションを編集' : 'コレクションを新規作成';
+    document.getElementById('collectionEditName').value = collection ? collection.name : '';
+    const color = collection ? (collection.color || COLLECTION_DEFAULT_COLOR) : COLLECTION_DEFAULT_COLOR;
+    document.getElementById('collectionEditColor').value = color;
+    const chipEl = document.getElementById('collectionColorChip');
+    const pickerEl = document.getElementById('collectionColorPicker');
     if (chipEl) chipEl.style.backgroundColor = color;
     if (pickerEl) pickerEl.value = color;
 
     // 所属推しの選択リスト
-    const listEl = document.getElementById('themeEditOshiList');
-    const emptyEl = document.getElementById('themeEditOshiEmpty');
+    const listEl = document.getElementById('collectionEditOshiList');
+    const emptyEl = document.getElementById('collectionEditOshiEmpty');
     listEl.innerHTML = '';
     const oshiList = appSettings.oshiList || [];
     if (emptyEl) emptyEl.style.display = oshiList.length === 0 ? '' : 'none';
 
-    const belongs = new Set(theme ? theme.oshiIds : []);
+    const belongs = new Set(collection ? collection.oshiIds : []);
     oshiList.forEach(oshi => {
         const label = document.createElement('label');
-        label.className = 'theme-check';
-        label.style.setProperty('--theme-chip-color', oshi.color || '#3b82f6');
+        label.className = 'collection-check';
+        label.style.setProperty('--collection-chip-color', oshi.color || '#3b82f6');
 
         const input = document.createElement('input');
         input.type = 'checkbox';
@@ -2729,29 +2697,29 @@ function openThemeEditForm(themeId = null) {
 }
 
 /**
- * テーマ編集フォームの内容を保存する。
+ * コレクション編集フォームの内容を保存する。
  * @returns {void}
  */
-function saveThemeFromForm() {
-    const id = document.getElementById('themeEditId').value;
-    const name = document.getElementById('themeEditName').value.trim().slice(0, THEME_NAME_MAX);
-    const color = normalizeHex(document.getElementById('themeEditColor').value) || THEME_DEFAULT_COLOR;
+function saveCollectionFromForm() {
+    const id = document.getElementById('collectionEditId').value;
+    const name = document.getElementById('collectionEditName').value.trim().slice(0, COLLECTION_NAME_MAX);
+    const color = normalizeHex(document.getElementById('collectionEditColor').value) || COLLECTION_DEFAULT_COLOR;
 
     if (!name) {
-        showToast('テーマ名を入力してください');
+        showToast('コレクション名を入力してください');
         return;
     }
 
-    const oshiIds = [...document.querySelectorAll('#themeEditOshiList input[type="checkbox"]')]
+    const oshiIds = [...document.querySelectorAll('#collectionEditOshiList input[type="checkbox"]')]
         .filter(c => c.checked).map(c => c.value);
 
-    if (!Array.isArray(appSettings.themes)) appSettings.themes = [];
-    const existing = id ? appSettings.themes.find(t => t.id === id) : null;
+    if (!Array.isArray(appSettings.collections)) appSettings.collections = [];
+    const existing = id ? appSettings.collections.find(t => t.id === id) : null;
 
-    // 同名テーマの重複を防ぐ（自分自身は除く）
-    const others = appSettings.themes.filter(t => t !== existing);
+    // 同名コレクションの重複を防ぐ（自分自身は除く）
+    const others = appSettings.collections.filter(t => t !== existing);
     if (others.some(t => t.name === name)) {
-        showToast('同じ名前のテーマが既に存在します');
+        showToast('同じ名前のコレクションが既に存在します');
         return;
     }
 
@@ -2760,61 +2728,61 @@ function saveThemeFromForm() {
         existing.color = color;
         existing.oshiIds = oshiIds;
     } else {
-        appSettings.themes.push({ id: generateEntityId('th'), name, color, oshiIds });
+        appSettings.collections.push({ id: generateEntityId('co'), name, color, oshiIds });
     }
 
-    document.getElementById('themeEditModal').close();
+    document.getElementById('collectionEditModal').close();
     saveSettingsSilently();
-    renderThemeManagerList();
+    renderCollectionManagerList();
     updateView();
-    showToast(existing ? 'テーマを更新しました' : `テーマ「${name}」を作成しました`);
+    showToast(existing ? 'コレクションを更新しました' : `コレクション「${name}」を作成しました`);
 }
 
 /**
- * テーマを削除する（所属している推し自体は削除しない）。
- * @param {string} themeId - 削除対象のテーマ ID
+ * コレクションを削除する（所属している推し自体は削除しない）。
+ * @param {string} collectionId - 削除対象のコレクション ID
  * @returns {Promise<void>}
  */
-async function deleteThemeById(themeId) {
-    const theme = getThemes().find(t => t.id === themeId);
-    if (!theme) return;
+async function deleteCollectionById(collectionId) {
+    const collection = getCollections().find(t => t.id === collectionId);
+    if (!collection) return;
     const ok = await showConfirmDialog({
-        title: `テーマ「${theme.name}」を削除しますか？`,
-        sub: 'テーマの定義のみを削除します。所属している推しのデータは削除されません。',
+        title: `コレクション「${collection.name}」を削除しますか？`,
+        sub: 'コレクションの定義のみを削除します。所属している推しのデータは削除されません。',
         confirmLabel: '削除する',
         danger: true,
     });
     if (!ok) return;
 
-    appSettings.themes = getThemes().filter(t => t.id !== themeId);
-    if (appSettings.activeThemeId === themeId) {
-        appSettings.activeThemeId = null;
-        appSettings.activeThemeGroup = null;
+    appSettings.collections = getCollections().filter(t => t.id !== collectionId);
+    if (appSettings.activeCollectionId === collectionId) {
+        appSettings.activeCollectionId = null;
+        appSettings.activeCollectionGroup = null;
         groupBarExpanded = false;
     }
     saveSettingsSilently();
-    renderThemeManagerList();
+    renderCollectionManagerList();
     updateView();
-    showToast('テーマを削除しました');
+    showToast('コレクションを削除しました');
 }
 
-// --- Theme Export / Import ---
+// --- Collection Export / Import ---
 
 /**
- * テーマに紐づく推し・イベントタイプをまとめたエクスポート用データを組み立てる。
- * @param {Object} theme - 対象テーマ
- * @returns {Object} テーマパッケージのデータ部
+ * コレクションに紐づく推し・イベントタイプをまとめたエクスポート用データを組み立てる。
+ * @param {Object} collection - 対象コレクション
+ * @returns {Object} コレクションパッケージのデータ部
  */
-function buildThemeExportData(theme) {
-    const oshis = getThemeOshis(theme);
+function buildCollectionExportData(collection) {
+    const oshis = getCollectionOshis(collection);
     const usedTypeIds = new Set(
         oshis.flatMap(o => (o.memorial_dates || []).map(md => md.type_id))
     );
     return {
         version: 1,
-        type: 'theme_package',
+        type: 'collection_package',
         timestamp: new Date().toISOString(),
-        theme: { name: theme.name, color: theme.color || THEME_DEFAULT_COLOR },
+        collection: { name: collection.name, color: collection.color || COLLECTION_DEFAULT_COLOR },
         oshiList: oshis.map(o => ({
             name: o.name,
             color: o.color,
@@ -2827,24 +2795,24 @@ function buildThemeExportData(theme) {
 }
 
 /**
- * テーマのエクスポートダイアログを表示する。
+ * コレクションのエクスポートダイアログを表示する。
  * 形式（JSON / 画像込みgz）を選択してから実行する。画像込み形式では、
  * エクスポート後に専有画像をアプリ内から削除することも選べる。
- * @param {string} themeId - 対象テーマの ID
+ * @param {string} collectionId - 対象コレクションの ID
  * @returns {Promise<void>}
  */
-async function showThemeExportDialog(themeId) {
-    const theme = getThemes().find(t => t.id === themeId);
-    if (!theme) return;
-    const count = theme.oshiIds.length;
+async function showCollectionExportDialog(collectionId) {
+    const collection = getCollections().find(t => t.id === collectionId);
+    if (!collection) return;
+    const count = collection.oshiIds.length;
 
     // 専有画像の集計（削除チェックボックスの表示・可否に使う）
     let stat = null;
     try {
         const sizeMap = await localImageDB.getAllSizes();
-        stat = computeThemeStorage(theme, sizeMap, [...sizeMap.keys()]);
+        stat = computeCollectionStorage(collection, sizeMap, [...sizeMap.keys()]);
     } catch (e) {
-        console.error('テーマ使用量の集計に失敗しました', e);
+        console.error('コレクション使用量の集計に失敗しました', e);
     }
     const exclusiveCount = stat ? stat.exclusiveKeys.length : 0;
     const exclusiveBytes = stat ? stat.exclusiveBytes : 0;
@@ -2856,30 +2824,30 @@ async function showThemeExportDialog(themeId) {
     dlg.style.padding = '0';
     dlg.innerHTML = `
         <div style="padding:24px;min-width:320px;max-width:440px;width:90vw;box-sizing:border-box;background:var(--bg-color);border-radius:var(--border-radius)">
-            <h3 style="margin:0 0 8px;font-size:1rem">テーマ「${escapeHTML(theme.name)}」をエクスポート</h3>
+            <h3 style="margin:0 0 8px;font-size:1rem">コレクション「${escapeHTML(collection.name)}」をエクスポート</h3>
             <p style="margin:0 0 20px;font-size:0.88rem;color:var(--text-secondary)">${count}人の推しデータをエクスポートします。</p>
             <div style="display:flex;gap:12px;margin-bottom:16px">
-                <button type="button" id="themeExportJson" class="theme-export-card" style="flex:1;padding:12px 8px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:center">
+                <button type="button" id="collectionExportJson" class="collection-export-card" style="flex:1;padding:12px 8px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:center">
                     <div style="font-size:1.2rem;margin-bottom:4px">📄</div>
                     <div style="font-weight:600;font-size:0.9rem;margin-bottom:4px">JSON形式</div>
                     <div style="font-size:0.75rem;color:var(--text-secondary)">推し・記念日・タグ<br>（軽量・共有向け）</div>
                 </button>
-                <button type="button" id="themeExportGz" class="theme-export-card" style="flex:1;padding:12px 8px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:center">
+                <button type="button" id="collectionExportGz" class="collection-export-card" style="flex:1;padding:12px 8px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:center">
                     <div style="font-size:1.2rem;margin-bottom:4px">🗜️</div>
                     <div style="font-weight:600;font-size:0.9rem;margin-bottom:4px">画像込み (.json.gz)</div>
                     <div style="font-size:0.75rem;color:var(--text-secondary)">タグが一致する画像も<br>まとめてエクスポート</div>
                 </button>
             </div>
             <div style="margin-bottom:20px">
-                <label id="themeExportDeleteLabel" style="display:flex;gap:8px;align-items:flex-start;font-size:0.85rem;cursor:pointer">
-                    <input type="checkbox" id="themeExportDeleteExclusive" disabled style="margin-top:2px">
+                <label id="collectionExportDeleteLabel" style="display:flex;gap:8px;align-items:flex-start;font-size:0.85rem;cursor:pointer">
+                    <input type="checkbox" id="collectionExportDeleteExclusive" disabled style="margin-top:2px">
                     <span>エクスポートした専有画像をアプリ内から削除する（${exclusiveCount}枚・${formatBytes(exclusiveBytes)}）</span>
                 </label>
-                <p id="themeExportDeleteNote" style="margin:6px 0 0;font-size:0.75rem;color:var(--text-secondary)"></p>
+                <p id="collectionExportDeleteNote" style="margin:6px 0 0;font-size:0.75rem;color:var(--text-secondary)"></p>
             </div>
             <div style="display:flex;justify-content:flex-end;gap:10px">
-                <button type="button" id="themeExportCancel" class="btn-cancel">キャンセル</button>
-                <button type="button" id="themeExportRun" class="btn-primary">エクスポート</button>
+                <button type="button" id="collectionExportCancel" class="btn-cancel">キャンセル</button>
+                <button type="button" id="collectionExportRun" class="btn-primary">エクスポート</button>
             </div>
         </div>
     `;
@@ -2887,11 +2855,11 @@ async function showThemeExportDialog(themeId) {
     dlg.showModal();
 
     const close = () => { dlg.close(); dlg.remove(); };
-    const jsonCard = dlg.querySelector('#themeExportJson');
-    const gzCard = dlg.querySelector('#themeExportGz');
-    const deleteCheckbox = dlg.querySelector('#themeExportDeleteExclusive');
-    const deleteLabel = dlg.querySelector('#themeExportDeleteLabel');
-    const deleteNote = dlg.querySelector('#themeExportDeleteNote');
+    const jsonCard = dlg.querySelector('#collectionExportJson');
+    const gzCard = dlg.querySelector('#collectionExportGz');
+    const deleteCheckbox = dlg.querySelector('#collectionExportDeleteExclusive');
+    const deleteLabel = dlg.querySelector('#collectionExportDeleteLabel');
+    const deleteNote = dlg.querySelector('#collectionExportDeleteNote');
     let selectedFormat = 'json';
 
     const applySelection = () => {
@@ -2911,48 +2879,48 @@ async function showThemeExportDialog(themeId) {
         } else if (exclusiveCount === 0) {
             deleteNote.textContent = '削除できる専有画像はありません。';
         } else {
-            deleteNote.textContent = 'テーマと推しの情報は残ります。エクスポートしたファイルをインポートすれば画像を元に戻せます。'
-                + (sharedCount > 0 ? `他テーマと共有中の ${sharedCount}枚は削除されません。` : '');
+            deleteNote.textContent = 'コレクションと推しの情報は残ります。エクスポートしたファイルをインポートすれば画像を元に戻せます。'
+                + (sharedCount > 0 ? `他コレクションと共有中の ${sharedCount}枚は削除されません。` : '');
         }
     };
     jsonCard.onclick = () => { selectedFormat = 'json'; applySelection(); };
     gzCard.onclick = () => { selectedFormat = 'gz'; applySelection(); };
     applySelection();
 
-    dlg.querySelector('#themeExportCancel').onclick = close;
-    dlg.querySelector('#themeExportRun').onclick = async () => {
+    dlg.querySelector('#collectionExportCancel').onclick = close;
+    dlg.querySelector('#collectionExportRun').onclick = async () => {
         const format = selectedFormat;
         const deleteAfter = deleteCheckbox.checked;
         close();
         if (format === 'json') {
-            exportThemeAsJson(theme);
+            exportCollectionAsJson(collection);
             return;
         }
         try {
-            await exportThemeAsPackage(theme);
+            await exportCollectionAsPackage(collection);
         } catch (e) {
             console.error(e);
             showToast('エクスポートに失敗したため、画像の削除を中止しました: ' + e.message, 6000);
             return;
         }
         if (deleteAfter && stat && stat.exclusiveKeys.length > 0) {
-            await deleteThemeExclusiveImages(theme, stat);
+            await deleteCollectionExclusiveImages(collection, stat);
         }
     };
 }
 
 /**
- * テーマを軽量な JSON ファイルとしてエクスポートする。
- * @param {Object} theme - 対象テーマ
+ * コレクションを軽量な JSON ファイルとしてエクスポートする。
+ * @param {Object} collection - 対象コレクション
  * @returns {void}
  */
-function exportThemeAsJson(theme) {
-    const data = buildThemeExportData(theme);
+function exportCollectionAsJson(collection) {
+    const data = buildCollectionExportData(collection);
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `oshikoyo_theme_${sanitizeFileName(theme.name)}_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `oshikoyo_collection_${sanitizeFileName(collection.name)}_${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -2961,19 +2929,19 @@ function exportThemeAsJson(theme) {
 }
 
 /**
- * テーマを画像込みの gzip パッケージとしてエクスポートする。
- * テーマ所属推しの名前・タグに一致するタグを持つ画像のみを含める。
- * @param {Object} theme - 対象テーマ
+ * コレクションを画像込みの gzip パッケージとしてエクスポートする。
+ * コレクション所属推しの名前・タグに一致するタグを持つ画像のみを含める。
+ * @param {Object} collection - 対象コレクション
  * @returns {Promise<void>}
  */
-async function exportThemeAsPackage(theme) {
-    showToast('テーマをエクスポート中...');
-    const data = buildThemeExportData(theme);
-    const themeTags = getThemeTagSet(theme);
+async function exportCollectionAsPackage(collection) {
+    showToast('コレクションをエクスポート中...');
+    const data = buildCollectionExportData(collection);
+    const collectionTags = getCollectionTagSet(collection);
 
     const dbKeys = await localImageDB.getAllKeys();
     const orderedKeys = getOrderedImageKeys(dbKeys)
-        .filter(id => getImageTags(id).some(t => themeTags.has(t)));
+        .filter(id => getImageTags(id).some(t => collectionTags.has(t)));
 
     const encoder = new TextEncoder();
     const { readable, writable } = new TransformStream();
@@ -3001,24 +2969,24 @@ async function exportThemeAsPackage(theme) {
     const blob = await blobPromise;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `oshikoyo_theme_${sanitizeFileName(theme.name)}_${new Date().toISOString().slice(0, 10)}.json.gz`;
+    a.download = `oshikoyo_collection_${sanitizeFileName(collection.name)}_${new Date().toISOString().slice(0, 10)}.json.gz`;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(a.href);
     showToast(getDownloadToastMessage(`（${data.oshiList.length}人 / 画像${orderedKeys.length}枚）`), 5000);
 }
 
 /**
- * テーマの専有画像をアプリ内から削除する。
+ * コレクションの専有画像をアプリ内から削除する。
  *
- * テーマ定義と推しのデータは軽量なため残す。削除するのはこのテーマだけが
- * 参照している「専有画像」に限り、他テーマと共有中の画像には手を触れない。
+ * コレクション定義と推しのデータは軽量なため残す。削除するのはこのコレクションだけが
+ * 参照している「専有画像」に限り、他コレクションと共有中の画像には手を触れない。
  * エクスポート成功後にのみ呼び出すこと（呼び出し側で保証する）。
  *
- * @param {Object} theme - 対象テーマ
- * @param {Object} stat - computeThemeStorage の集計結果
+ * @param {Object} collection - 対象コレクション
+ * @param {Object} stat - computeCollectionStorage の集計結果
  * @returns {Promise<void>}
  */
-async function deleteThemeExclusiveImages(theme, stat) {
+async function deleteCollectionExclusiveImages(collection, stat) {
     try {
         await localImageDB.deleteImages(stat.exclusiveKeys);
         const removed = new Set(stat.exclusiveKeys);
@@ -3028,7 +2996,7 @@ async function deleteThemeExclusiveImages(theme, stat) {
         }
         saveSettingsSilently();
 
-        renderThemeManagerList();
+        renderCollectionManagerList();
         updateLocalMediaUI();
         renderLocalImageManager();
         updateView();
@@ -3048,15 +3016,15 @@ async function deleteThemeExclusiveImages(theme, stat) {
  * @returns {string} 変換後の文字列
  */
 function sanitizeFileName(name) {
-    return String(name).trim().replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'theme';
+    return String(name).trim().replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'collection';
 }
 
 /**
- * 同名テーマが既に存在する場合の取り込み方法を選択するダイアログを表示する。
- * @param {string} themeName - 取り込むテーマの名前
+ * 同名コレクションが既に存在する場合の取り込み方法を選択するダイアログを表示する。
+ * @param {string} collectionName - 取り込むコレクションの名前
  * @returns {Promise<'merge'|'new'|null>} 統合 / 新規追加 / キャンセル
  */
-function showThemeImportModeDialog(themeName) {
+function showCollectionImportModeDialog(collectionName) {
     return new Promise((resolve) => {
         const dlg = document.createElement('dialog');
         dlg.className = 'settings-modal';
@@ -3064,20 +3032,20 @@ function showThemeImportModeDialog(themeName) {
         dlg.style.padding = '0';
         dlg.innerHTML = `
             <div style="padding:24px;min-width:320px;max-width:440px;width:90vw;box-sizing:border-box;background:var(--bg-color);color:var(--text-primary);border-radius:var(--border-radius)">
-                <h3 style="margin:0 0 8px;font-size:1rem">同じ名前のテーマがあります</h3>
-                <p style="margin:0 0 20px;font-size:0.88rem;color:var(--text-secondary)">「${escapeHTML(themeName)}」は既に登録されています。どちらの方法で取り込みますか？</p>
+                <h3 style="margin:0 0 8px;font-size:1rem">同じ名前のコレクションがあります</h3>
+                <p style="margin:0 0 20px;font-size:0.88rem;color:var(--text-secondary)">「${escapeHTML(collectionName)}」は既に登録されています。どちらの方法で取り込みますか？</p>
                 <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:20px">
-                    <button type="button" id="themeImportMerge" style="padding:12px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:left">
-                        <div style="font-weight:600;font-size:0.9rem;margin-bottom:4px">既存のテーマに統合する</div>
+                    <button type="button" id="collectionImportMerge" style="padding:12px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:left">
+                        <div style="font-weight:600;font-size:0.9rem;margin-bottom:4px">既存のコレクションに統合する</div>
                         <div style="font-size:0.75rem;color:var(--text-secondary)">端末から降ろした画像を戻す場合はこちら</div>
                     </button>
-                    <button type="button" id="themeImportNew" style="padding:12px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:left">
-                        <div style="font-weight:600;font-size:0.9rem;margin-bottom:4px">別のテーマとして追加する</div>
-                        <div style="font-size:0.75rem;color:var(--text-secondary)">連番を付けた新しいテーマを作成します</div>
+                    <button type="button" id="collectionImportNew" style="padding:12px;border:1px solid rgba(0,0,0,0.15);border-radius:10px;background:var(--card-bg);cursor:pointer;text-align:left">
+                        <div style="font-weight:600;font-size:0.9rem;margin-bottom:4px">別のコレクションとして追加する</div>
+                        <div style="font-size:0.75rem;color:var(--text-secondary)">連番を付けた新しいコレクションを作成します</div>
                     </button>
                 </div>
                 <div style="display:flex;justify-content:flex-end">
-                    <button type="button" id="themeImportCancel" class="btn-cancel">キャンセル</button>
+                    <button type="button" id="collectionImportCancel" class="btn-cancel">キャンセル</button>
                 </div>
             </div>
         `;
@@ -3085,18 +3053,18 @@ function showThemeImportModeDialog(themeName) {
         dlg.showModal();
 
         const close = (value) => { dlg.close(); dlg.remove(); resolve(value); };
-        dlg.querySelector('#themeImportMerge').onclick = () => close('merge');
-        dlg.querySelector('#themeImportNew').onclick = () => close('new');
-        dlg.querySelector('#themeImportCancel').onclick = () => close(null);
+        dlg.querySelector('#collectionImportMerge').onclick = () => close('merge');
+        dlg.querySelector('#collectionImportNew').onclick = () => close('new');
+        dlg.querySelector('#collectionImportCancel').onclick = () => close(null);
     });
 }
 
 /**
- * テーマパッケージ（.json / .json.gz）を読み込み、既存データにマージする。
+ * コレクションパッケージ（.json / .json.gz）を読み込み、既存データにマージする。
  * @param {File} file - 読み込むファイル
  * @returns {Promise<void>}
  */
-async function handleThemeImport(file) {
+async function handleCollectionImport(file) {
     try {
         let json;
         if (file.name.endsWith('.gz')) {
@@ -3106,25 +3074,25 @@ async function handleThemeImport(file) {
             json = JSON.parse(await file.text());
         }
 
-        if (!json || json.type !== 'theme_package') {
-            showToast('テーマパッケージ用のファイルではありません。');
+        if (!json || json.type !== 'collection_package') {
+            showToast('コレクションパッケージ用のファイルではありません。');
             return;
         }
 
-        // 同名テーマがある場合は統合するか別テーマにするかを確認する
+        // 同名コレクションがある場合は統合するか別コレクションにするかを確認する
         // （端末から降ろした画像を戻すケースでは統合が期待される挙動）
-        const incomingName = (json.theme?.name || '').slice(0, THEME_NAME_MAX);
-        const sameName = getThemes().find(t => t.name === incomingName);
-        let mergeIntoThemeId = null;
+        const incomingName = (json.collection?.name || '').slice(0, COLLECTION_NAME_MAX);
+        const sameName = getCollections().find(t => t.name === incomingName);
+        let mergeIntoCollectionId = null;
         if (sameName) {
-            const mode = await showThemeImportModeDialog(incomingName);
+            const mode = await showCollectionImportModeDialog(incomingName);
             if (mode === null) return;
-            if (mode === 'merge') mergeIntoThemeId = sameName.id;
+            if (mode === 'merge') mergeIntoCollectionId = sameName.id;
         }
 
-        const result = await importThemePackage(json, mergeIntoThemeId);
+        const result = await importCollectionPackage(json, mergeIntoCollectionId);
         saveSettingsSilently();
-        renderThemeManagerList();
+        renderCollectionManagerList();
         renderOshiTable();
         renderOshiList();
         if (isMobile()) renderMobileOshiPanel(true);
@@ -3132,33 +3100,33 @@ async function handleThemeImport(file) {
         if (result.addedImages > 0) { updateLocalMediaUI(); renderLocalImageManager(); }
 
         showToast(
-            `テーマ「${result.themeName}」${mergeIntoThemeId ? 'に統合しました' : 'を取り込みました'}: 推し ${result.addedOshis}人追加 / ${result.reusedOshis}人は既存を再利用`
+            `コレクション「${result.collectionName}」${mergeIntoCollectionId ? 'に統合しました' : 'を取り込みました'}: 推し ${result.addedOshis}人追加 / ${result.reusedOshis}人は既存を再利用`
             + (result.addedImages + result.skippedImages > 0
                 ? ` / 画像 ${result.addedImages}枚追加・${result.skippedImages}枚スキップ` : ''),
             6000
         );
     } catch (e) {
         console.error(e);
-        showToast('テーマの取り込みに失敗しました: ' + e.message, 5000);
+        showToast('コレクションの取り込みに失敗しました: ' + e.message, 5000);
     }
 }
 
 /**
- * テーマパッケージのデータを現在の設定へマージする。
- * 同名の推しは既存を再利用し、テーマ名が重複する場合は連番を付けて作成する。
- * @param {Object} json - テーマパッケージのパース済みデータ
- * @param {string|null} [mergeIntoThemeId] - 指定した場合、新規作成せず既存テーマへ統合する
- * @returns {Promise<{themeName: string, addedOshis: number, reusedOshis: number, addedImages: number, skippedImages: number}>} 取り込み結果
+ * コレクションパッケージのデータを現在の設定へマージする。
+ * 同名の推しは既存を再利用し、コレクション名が重複する場合は連番を付けて作成する。
+ * @param {Object} json - コレクションパッケージのパース済みデータ
+ * @param {string|null} [mergeIntoCollectionId] - 指定した場合、新規作成せず既存コレクションへ統合する
+ * @returns {Promise<{collectionName: string, addedOshis: number, reusedOshis: number, addedImages: number, skippedImages: number}>} 取り込み結果
  */
-async function importThemePackage(json, mergeIntoThemeId = null) {
-    const mergeTarget = mergeIntoThemeId
-        ? getThemes().find(t => t.id === mergeIntoThemeId) || null
+async function importCollectionPackage(json, mergeIntoCollectionId = null) {
+    const mergeTarget = mergeIntoCollectionId
+        ? getCollections().find(t => t.id === mergeIntoCollectionId) || null
         : null;
-    const themeName = mergeTarget ? mergeTarget.name : getUniqueThemeName(
-        (json.theme?.name || 'インポートしたテーマ').slice(0, THEME_NAME_MAX)
+    const collectionName = mergeTarget ? mergeTarget.name : getUniqueCollectionName(
+        (json.collection?.name || 'インポートしたコレクション').slice(0, COLLECTION_NAME_MAX)
     );
-    const themeColor = (typeof json.theme?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(json.theme.color))
-        ? json.theme.color.toLowerCase() : THEME_DEFAULT_COLOR;
+    const collectionColor = (typeof json.collection?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(json.collection.color))
+        ? json.collection.color.toLowerCase() : COLLECTION_DEFAULT_COLOR;
 
     // イベントタイプのマージ（未知の id のみ追加）
     if (!Array.isArray(appSettings.event_types)) appSettings.event_types = [...DEFAULT_SETTINGS.event_types];
@@ -3237,19 +3205,19 @@ async function importThemePackage(json, mergeIntoThemeId = null) {
         }
     }
 
-    if (!Array.isArray(appSettings.themes)) appSettings.themes = [];
+    if (!Array.isArray(appSettings.collections)) appSettings.collections = [];
     if (mergeTarget) {
         mergeTarget.oshiIds = [...new Set([...mergeTarget.oshiIds, ...memberIds])];
     } else {
-        appSettings.themes.push({
-            id: generateEntityId('th'),
-            name: themeName,
-            color: themeColor,
+        appSettings.collections.push({
+            id: generateEntityId('co'),
+            name: collectionName,
+            color: collectionColor,
             oshiIds: [...new Set(memberIds)],
         });
     }
 
-    return { themeName, addedOshis, reusedOshis, addedImages, skippedImages };
+    return { collectionName, addedOshis, reusedOshis, addedImages, skippedImages };
 }
 
 // --- Oshi Export ---
@@ -3683,7 +3651,7 @@ function handleOshiImportFromModal(files) {
         // プレビューダイアログを表示してから確定
         showOshiCsvPreview(allNewItems, totalDupes, totalErrorRows, () => {
             if (!appSettings.oshiList) appSettings.oshiList = [];
-            // テーマ所属管理のため、取り込む推しにも一意IDを付与する
+            // コレクション所属管理のため、取り込む推しにも一意IDを付与する
             allNewItems.forEach(item => { if (!item.id) item.id = generateEntityId('os'); });
             appSettings.oshiList.push(...allNewItems);
             addTagsToMaster(allNewItems.flatMap(o => o.tags || []));
@@ -3739,7 +3707,7 @@ function handleFileImport() {
                     });
 
                     addedCount += newItems.length;
-                    // テーマ所属管理のため、取り込む推しにも一意IDを付与する
+                    // コレクション所属管理のため、取り込む推しにも一意IDを付与する
                     newItems.forEach(item => { if (!item.id) item.id = generateEntityId('os'); });
                     appSettings.oshiList = [...(appSettings.oshiList || []), ...newItems];
                 }
@@ -4357,26 +4325,24 @@ function validateImportedSettings(data) {
                 avatar: typeof item.avatar === 'string' ? item.avatar : null,
             };
         }).filter(item => item !== null);
-        // ID 欠損・重複を補正してからテーマの参照整合性を検証する
+        // ID 欠損・重複を補正してからコレクションの参照整合性を検証する
         validated.oshiList = ensureOshiIds(validated.oshiList);
     } else {
         return null; // Reject if oshiList is missing or not an array
     }
 
-    // Validate themes（存在しない推しIDの参照は normalizeThemes が除去する）
-    validated.themes = normalizeThemes(data.themes, validated.oshiList);
-    validated.activeThemeId = validated.themes.some(t => t.id === data.activeThemeId)
-        ? data.activeThemeId : null;
-    // グループ絞り込みは、選択中テーマ内に実在するグループの場合のみ引き継ぐ
-    validated.activeThemeGroup = null;
-    if (validated.activeThemeId && typeof data.activeThemeGroup === 'string' && data.activeThemeGroup) {
-        const theme = validated.themes.find(t => t.id === validated.activeThemeId);
-        const groupExists = theme && validated.oshiList.some(o =>
-            theme.oshiIds.includes(o.id) && (o.group || '').trim() === data.activeThemeGroup);
-        if (groupExists) validated.activeThemeGroup = data.activeThemeGroup;
+    // Validate collections（存在しない推しIDの参照は normalizeCollections が除去する）
+    validated.collections = normalizeCollections(data.collections, validated.oshiList);
+    validated.activeCollectionId = validated.collections.some(t => t.id === data.activeCollectionId)
+        ? data.activeCollectionId : null;
+    // グループ絞り込みは、選択中コレクション内に実在するグループの場合のみ引き継ぐ
+    validated.activeCollectionGroup = null;
+    if (validated.activeCollectionId && typeof data.activeCollectionGroup === 'string' && data.activeCollectionGroup) {
+        const collection = validated.collections.find(t => t.id === validated.activeCollectionId);
+        const groupExists = collection && validated.oshiList.some(o =>
+            collection.oshiIds.includes(o.id) && (o.group || '').trim() === data.activeCollectionGroup);
+        if (groupExists) validated.activeCollectionGroup = data.activeCollectionGroup;
     }
-    validated.themesMigratedFromGroups = data.themesMigratedFromGroups === true;
-
     // Validate event_types
     if (Array.isArray(data.event_types)) {
         validated.event_types = data.event_types
@@ -5273,32 +5239,32 @@ function initSettings() {
     document.getElementById('btnOshiCsvTemplate').addEventListener('click', downloadOshiCsvTemplate);
     document.getElementById('btnOshiClearAll').addEventListener('click', handleClearAllOshis);
 
-    // --- Theme Manager ---
-    document.getElementById('btnOpenThemeManager')?.addEventListener('click', openThemeManager);
-    document.getElementById('btnOpenThemeManagerSettings')?.addEventListener('click', openThemeManager);
-    document.getElementById('btnMsOpenThemeManager')?.addEventListener('click', openThemeManager);
-    document.getElementById('btnCloseThemeManager')?.addEventListener('click', () => {
-        document.getElementById('themeManagerModal').close();
+    // --- Collection Manager ---
+    document.getElementById('btnOpenCollectionManager')?.addEventListener('click', openCollectionManager);
+    document.getElementById('btnOpenCollectionManagerSettings')?.addEventListener('click', openCollectionManager);
+    document.getElementById('btnMsOpenCollectionManager')?.addEventListener('click', openCollectionManager);
+    document.getElementById('btnCloseCollectionManager')?.addEventListener('click', () => {
+        document.getElementById('collectionManagerModal').close();
     });
-    document.getElementById('btnThemeCreate')?.addEventListener('click', () => openThemeEditForm(null));
-    document.getElementById('btnThemeImport')?.addEventListener('click', () => {
-        document.getElementById('inputThemeImport').click();
+    document.getElementById('btnCollectionCreate')?.addEventListener('click', () => openCollectionEditForm(null));
+    document.getElementById('btnCollectionImport')?.addEventListener('click', () => {
+        document.getElementById('inputCollectionImport').click();
     });
-    document.getElementById('inputThemeImport')?.addEventListener('change', async (e) => {
+    document.getElementById('inputCollectionImport')?.addEventListener('change', async (e) => {
         const file = e.target.files?.[0];
         e.target.value = '';
-        if (file) await handleThemeImport(file);
+        if (file) await handleCollectionImport(file);
     });
-    document.getElementById('btnThemeEditCancel')?.addEventListener('click', () => {
-        document.getElementById('themeEditModal').close();
+    document.getElementById('btnCollectionEditCancel')?.addEventListener('click', () => {
+        document.getElementById('collectionEditModal').close();
     });
-    document.getElementById('btnThemeEditSave')?.addEventListener('click', saveThemeFromForm);
+    document.getElementById('btnCollectionEditSave')?.addEventListener('click', saveCollectionFromForm);
 
-    // テーマカラーのピッカーとテキスト入力を相互同期
-    (function initThemeColorInputs() {
-        const textEl = document.getElementById('themeEditColor');
-        const chipEl = document.getElementById('themeColorChip');
-        const pickerEl = document.getElementById('themeColorPicker');
+    // コレクションカラーのピッカーとテキスト入力を相互同期
+    (function initCollectionColorInputs() {
+        const textEl = document.getElementById('collectionEditColor');
+        const chipEl = document.getElementById('collectionColorChip');
+        const pickerEl = document.getElementById('collectionColorPicker');
         if (!textEl || !pickerEl || !chipEl) return;
         const sync = (hex) => {
             textEl.value = hex;
@@ -5308,7 +5274,7 @@ function initSettings() {
         pickerEl.addEventListener('input', () => sync(pickerEl.value));
         textEl.addEventListener('change', () => {
             const hex = normalizeHex(textEl.value);
-            sync(hex || THEME_DEFAULT_COLOR);
+            sync(hex || COLLECTION_DEFAULT_COLOR);
         });
     })();
 
@@ -5646,23 +5612,21 @@ function loadSettings() {
             if (!appSettings.memorialDisplayMode) {
                 appSettings.memorialDisplayMode = 'preferred';
             }
-            // Migration: activeFilter（旧フォーカスモード。テーマへ移行後も値は保持する）
+            // Migration: activeFilter（旧フォーカスモード。コレクションへ移行後も値は保持する）
             if (typeof appSettings.activeFilter !== 'string' && appSettings.activeFilter !== null) {
                 appSettings.activeFilter = null;
             }
-            // Migration: 推しへの一意IDの付与（テーマの所属管理に必須）
+            // Migration: 推しへの一意IDの付与（コレクションの所属管理に必須）
             appSettings.oshiList = ensureOshiIds(appSettings.oshiList);
-            // Migration: 既存の所属グループからテーマを自動生成
-            if (!Array.isArray(appSettings.themes)) appSettings.themes = [];
-            migrateGroupsToThemes(appSettings);
-            appSettings.themes = normalizeThemes(appSettings.themes, appSettings.oshiList);
-            // 存在しないテーマを指している場合は「すべて」に戻す
-            if (typeof appSettings.activeThemeId !== 'string' ||
-                !appSettings.themes.some(t => t.id === appSettings.activeThemeId)) {
-                appSettings.activeThemeId = null;
+            if (!Array.isArray(appSettings.collections)) appSettings.collections = [];
+            appSettings.collections = normalizeCollections(appSettings.collections, appSettings.oshiList);
+            // 存在しないコレクションを指している場合は「すべて」に戻す
+            if (typeof appSettings.activeCollectionId !== 'string' ||
+                !appSettings.collections.some(t => t.id === appSettings.activeCollectionId)) {
+                appSettings.activeCollectionId = null;
             }
-            // グループ絞り込みがテーマ未選択・存在しないグループを指す場合は解除する
-            appSettings.activeThemeGroup = getActiveThemeGroup();
+            // グループ絞り込みがコレクション未選択・存在しないグループを指す場合は解除する
+            appSettings.activeCollectionGroup = getActiveCollectionGroup();
             if (!appSettings.imageCompressMode ||
                 !['off', 'standard', 'aggressive'].includes(appSettings.imageCompressMode)) {
                 appSettings.imageCompressMode = 'standard';
@@ -7488,11 +7452,11 @@ function renderTickerBar() {
         eventStr = '　' + parts.join('　');
     }
 
-    // テーマ選択中: テーマ外の当月イベント件数をテキストで追記
-    const activeTheme = getActiveTheme();
+    // コレクション選択中: コレクション外の当月イベント件数をテキストで追記
+    const activeCollection = getActiveCollection();
     let hiddenStr = '';
-    if (activeTheme) {
-        const hiddenOshis = (appSettings.oshiList || []).filter(o => !isOshiInTheme(o, activeTheme));
+    if (activeCollection) {
+        const hiddenOshis = (appSettings.oshiList || []).filter(o => !isOshiInCollection(o, activeCollection));
         // 当月の非表示イベント件数を集計
         const refDate = typeof currentRefDate !== 'undefined' ? currentRefDate : new Date();
         const y = refDate.getFullYear();
@@ -7508,7 +7472,7 @@ function renderTickerBar() {
             });
         });
         if (hiddenCount > 0) {
-            hiddenStr = `　🔕 テーマ外: ${hiddenCount}件`;
+            hiddenStr = `　🔕 コレクション外: ${hiddenCount}件`;
         }
     }
 
@@ -7540,39 +7504,44 @@ function updateTickerBar() {
     setupTickerBar();
 }
 
-// --- Theme Bar ---
+// --- Collection Bar ---
 
 let filterBarExpanded = false;
 let groupBarExpanded = false;
 
 /**
- * カレンダー上部のテーマ切替チップバーを描画する。
- * テーマが未登録の場合はバー自体を非表示にする。
+ * カレンダー上部のコレクション切替チップバーを描画する。
+ * コレクションが未登録の場合はバー自体を非表示にする。
  * @returns {void}
  */
-function renderThemeBar() {
+function renderCollectionBar() {
     const bar = document.getElementById('focusFilterBar');
     if (!bar) return;
 
-    const themes = getThemes();
+    const collections = getCollections();
 
-    if (themes.length === 0) {
+    if (collections.length === 0) {
         bar.style.display = 'none';
         bar.innerHTML = '';
-        renderThemeGroupBar();
+        renderCollectionGroupBar();
         return;
     }
 
     bar.style.display = 'flex';
     bar.innerHTML = '';
 
-    const threshold = document.body.classList.contains('is-mobile-ui') ? 3 : 5;
-    const needsTruncation = themes.length > threshold;
-    const activeThemeId = appSettings.activeThemeId;
+    const label = document.createElement('span');
+    label.className = 'collection-bar-label';
+    label.textContent = 'コレクション';
+    bar.appendChild(label);
 
-    // 選択中テーマが閾値圏外にある場合は強制展開
-    if (needsTruncation && activeThemeId !== null) {
-        const activeIndex = themes.findIndex(t => t.id === activeThemeId);
+    const threshold = document.body.classList.contains('is-mobile-ui') ? 3 : 5;
+    const needsTruncation = collections.length > threshold;
+    const activeCollectionId = appSettings.activeCollectionId;
+
+    // 選択中コレクションが閾値圏外にある場合は強制展開
+    if (needsTruncation && activeCollectionId !== null) {
+        const activeIndex = collections.findIndex(t => t.id === activeCollectionId);
         if (activeIndex >= threshold) {
             filterBarExpanded = true;
         }
@@ -7580,11 +7549,11 @@ function renderThemeBar() {
 
     const allChip = document.createElement('button');
     allChip.type = 'button';
-    allChip.className = 'img-filter-chip' + (activeThemeId === null ? ' active' : '');
+    allChip.className = 'img-filter-chip' + (activeCollectionId === null ? ' active' : '');
     allChip.textContent = 'すべて';
     allChip.addEventListener('click', () => {
-        appSettings.activeThemeId = null;
-        appSettings.activeThemeGroup = null;
+        appSettings.activeCollectionId = null;
+        appSettings.activeCollectionGroup = null;
         filterBarExpanded = false;
         groupBarExpanded = false;
         saveSettingsSilently();
@@ -7592,32 +7561,32 @@ function renderThemeBar() {
     });
     bar.appendChild(allChip);
 
-    // ⚡ 本日イベントを持つテーマを事前計算し、テーマ数×推し数の再走査を避ける
+    // ⚡ 本日イベントを持つコレクションを事前計算し、コレクション数×推し数の再走査を避ける
     const todayOshiIds = new Set(getTodayMemorialOshis().map(o => o.id));
-    const themesWithTodayEvents = new Set(
-        themes.filter(t => t.oshiIds.some(id => todayOshiIds.has(id))).map(t => t.id)
+    const collectionsWithTodayEvents = new Set(
+        collections.filter(t => t.oshiIds.some(id => todayOshiIds.has(id))).map(t => t.id)
     );
 
-    const visibleThemes = (needsTruncation && !filterBarExpanded) ? themes.slice(0, threshold) : themes;
+    const visibleCollections = (needsTruncation && !filterBarExpanded) ? collections.slice(0, threshold) : collections;
 
-    visibleThemes.forEach(theme => {
+    visibleCollections.forEach(collection => {
         const chip = document.createElement('button');
         chip.type = 'button';
-        const isActive = activeThemeId === theme.id;
-        chip.className = 'img-filter-chip theme-chip' + (isActive ? ' active' : '');
-        chip.style.setProperty('--theme-chip-color', theme.color || THEME_DEFAULT_COLOR);
+        const isActive = activeCollectionId === collection.id;
+        chip.className = 'img-filter-chip collection-chip' + (isActive ? ' active' : '');
+        chip.style.setProperty('--collection-chip-color', collection.color || COLLECTION_DEFAULT_COLOR);
 
-        const hasTodayEvent = themesWithTodayEvents.has(theme.id);
-        if (hasTodayEvent && activeThemeId !== null && !isActive) {
-            chip.innerHTML = escapeHTML(theme.name) + ' <span class="focus-chip-badge" aria-label="本日イベントあり">💡</span>';
+        const hasTodayEvent = collectionsWithTodayEvents.has(collection.id);
+        if (hasTodayEvent && activeCollectionId !== null && !isActive) {
+            chip.innerHTML = escapeHTML(collection.name) + ' <span class="focus-chip-badge" aria-label="本日イベントあり">💡</span>';
         } else {
-            chip.textContent = theme.name;
+            chip.textContent = collection.name;
         }
 
         chip.addEventListener('click', () => {
-            appSettings.activeThemeId = isActive ? null : theme.id;
-            // テーマを切り替えたらグループ絞り込みはリセットする
-            appSettings.activeThemeGroup = null;
+            appSettings.activeCollectionId = isActive ? null : collection.id;
+            // コレクションを切り替えたらグループ絞り込みはリセットする
+            appSettings.activeCollectionGroup = null;
             groupBarExpanded = false;
             saveSettingsSilently();
             updateView();
@@ -7634,49 +7603,49 @@ function renderThemeBar() {
             toggleBtn.setAttribute('aria-label', '折りたたむ');
             toggleBtn.addEventListener('click', () => {
                 filterBarExpanded = false;
-                renderThemeBar();
+                renderCollectionBar();
             });
         } else {
-            const hiddenCount = themes.length - threshold;
+            const hiddenCount = collections.length - threshold;
             toggleBtn.textContent = `+${hiddenCount} ▼`;
             toggleBtn.setAttribute('aria-label', `他${hiddenCount}件を表示`);
             toggleBtn.addEventListener('click', () => {
                 filterBarExpanded = true;
-                renderThemeBar();
+                renderCollectionBar();
             });
         }
         bar.appendChild(toggleBtn);
     }
 
-    renderThemeGroupBar();
+    renderCollectionGroupBar();
 }
 
 /**
- * テーマバー2段目のグループ絞り込みチップバーを描画する。
- * テーマ選択中、かつそのテーマの所属推しにグループが存在する場合のみ表示する。
+ * コレクションバー2段目のグループ絞り込みチップバーを描画する。
+ * コレクション選択中、かつそのコレクションの所属推しにグループが存在する場合のみ表示する。
  * @returns {void}
  */
-function renderThemeGroupBar() {
-    const bar = document.getElementById('themeGroupBar');
+function renderCollectionGroupBar() {
+    const bar = document.getElementById('collectionGroupBar');
     if (!bar) return;
 
-    const theme = getActiveTheme();
-    const groups = theme ? getThemeGroups(theme) : [];
+    const collection = getActiveCollection();
+    const groups = collection ? getCollectionGroups(collection) : [];
 
-    if (!theme || groups.length === 0) {
+    if (!collection || groups.length === 0) {
         bar.style.display = 'none';
         bar.innerHTML = '';
         return;
     }
 
-    // 選択中グループがこのテーマに存在しなくなっていたら解除する
-    if (appSettings.activeThemeGroup !== null &&
-        !groups.includes(appSettings.activeThemeGroup)) {
-        appSettings.activeThemeGroup = null;
+    // 選択中グループがこのコレクションに存在しなくなっていたら解除する
+    if (appSettings.activeCollectionGroup !== null &&
+        !groups.includes(appSettings.activeCollectionGroup)) {
+        appSettings.activeCollectionGroup = null;
     }
-    const activeGroup = appSettings.activeThemeGroup;
+    const activeGroup = appSettings.activeCollectionGroup;
 
-    // テーマバー（1段目）と同じ折りたたみ方式
+    // コレクションバー（1段目）と同じ折りたたみ方式
     const threshold = document.body.classList.contains('is-mobile-ui') ? 3 : 5;
     const needsTruncation = groups.length > threshold;
 
@@ -7698,7 +7667,7 @@ function renderThemeGroupBar() {
     allChip.className = 'img-filter-chip group-chip' + (activeGroup === null ? ' active' : '');
     allChip.textContent = 'すべて';
     allChip.addEventListener('click', () => {
-        appSettings.activeThemeGroup = null;
+        appSettings.activeCollectionGroup = null;
         saveSettingsSilently();
         updateView();
     });
@@ -7713,7 +7682,7 @@ function renderThemeGroupBar() {
         chip.className = 'img-filter-chip group-chip' + (isActive ? ' active' : '');
         chip.textContent = group;
         chip.addEventListener('click', () => {
-            appSettings.activeThemeGroup = isActive ? null : group;
+            appSettings.activeCollectionGroup = isActive ? null : group;
             saveSettingsSilently();
             updateView();
         });
@@ -7729,7 +7698,7 @@ function renderThemeGroupBar() {
             toggleBtn.setAttribute('aria-label', '折りたたむ');
             toggleBtn.addEventListener('click', () => {
                 groupBarExpanded = false;
-                renderThemeGroupBar();
+                renderCollectionGroupBar();
             });
         } else {
             const hiddenCount = groups.length - threshold;
@@ -7737,7 +7706,7 @@ function renderThemeGroupBar() {
             toggleBtn.setAttribute('aria-label', `他${hiddenCount}件を表示`);
             toggleBtn.addEventListener('click', () => {
                 groupBarExpanded = true;
-                renderThemeGroupBar();
+                renderCollectionGroupBar();
             });
         }
         bar.appendChild(toggleBtn);
@@ -8686,12 +8655,12 @@ async function renderMobileGridLibrary() {
         const remaining = keys.filter(k => !orderedKeys.includes(k));
         let allKeys = [...orderedKeys, ...remaining];
 
-        // テーマ選択中はテーマ所属推しのタグに一致する画像へ絞り込む。
+        // コレクション選択中はコレクション所属推しのタグに一致する画像へ絞り込む。
         // 一致が0件の場合は選択できなくなるのを避けるため全件にフォールバックする。
-        const activeTheme = getActiveTheme();
-        if (activeTheme) {
-            const themeTags = getThemeTagSet(activeTheme);
-            const filtered = allKeys.filter(k => getImageTags(k).some(t => themeTags.has(t)));
+        const activeCollection = getActiveCollection();
+        if (activeCollection) {
+            const collectionTags = getCollectionTagSet(activeCollection);
+            const filtered = allKeys.filter(k => getImageTags(k).some(t => collectionTags.has(t)));
             if (filtered.length > 0) allKeys = filtered;
         }
 

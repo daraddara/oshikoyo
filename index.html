@@ -123,7 +123,7 @@
                     </div>
                 </div>
                 <div id="focusFilterBar" class="focus-filter-bar" style="display:none;"></div>
-                <div id="themeGroupBar" class="focus-filter-bar theme-group-bar" style="display:none;"></div>
+                <div id="collectionGroupBar" class="focus-filter-bar collection-group-bar" style="display:none;"></div>
                 <main class="calendar-wrapper" id="calendarWrapper">
                     <!-- カレンダーの内容はJSによって注入されます -->
                 </main>
@@ -358,12 +358,12 @@
                 </div>
                 <div class="setting-divider"></div>
                 <div class="setting-group">
-                    <label class="setting-label">テーマ</label>
+                    <label class="setting-label">コレクション</label>
                     <div class="oshi-summary-bar">
-                        <span class="oshi-summary-count">登録数: <strong id="msThemeCount">0</strong> 件</span>
-                        <button type="button" id="btnMsOpenThemeManager" class="btn-secondary btn-sm">テーマを管理</button>
+                        <span class="oshi-summary-count">登録数: <strong id="msCollectionCount">0</strong> 件</span>
+                        <button type="button" id="btnMsOpenCollectionManager" class="btn-secondary btn-sm">コレクションを管理</button>
                     </div>
-                    <p class="help-text">推しをまとめたテーマを作成すると、カレンダー上部のバーで表示を切り替えられます。テーマ単位でのエクスポート・インポートも可能です。</p>
+                    <p class="help-text">推しをまとめたコレクションを作成すると、カレンダー上部のバーで表示を切り替えられます。コレクション単位でのエクスポート・インポートも可能です。</p>
                 </div>
                 <div class="setting-divider"></div>
                 <div class="setting-group">
@@ -641,12 +641,12 @@
                         <div class="setting-divider"></div>
 
                         <div class="setting-group">
-                            <h3 class="settings-section-heading">テーマ</h3>
+                            <h3 class="settings-section-heading">コレクション</h3>
                             <div class="oshi-summary-bar">
-                                <span class="oshi-summary-count">登録数: <strong id="themeCount">0</strong> 件</span>
-                                <button type="button" id="btnOpenThemeManagerSettings" class="btn-secondary">テーマを管理</button>
+                                <span class="oshi-summary-count">登録数: <strong id="collectionCount">0</strong> 件</span>
+                                <button type="button" id="btnOpenCollectionManagerSettings" class="btn-secondary">コレクションを管理</button>
                             </div>
-                            <p class="help-text">推しをまとめたテーマを作成すると、カレンダー上部のバーで表示を切り替えられます。テーマ単位でのエクスポート・インポートも可能です。</p>
+                            <p class="help-text">推しをまとめたコレクションを作成すると、カレンダー上部のバーで表示を切り替えられます。コレクション単位でのエクスポート・インポートも可能です。</p>
                         </div>
                     </div>
 
@@ -892,7 +892,7 @@
                     <input type="file" id="inputOshiImport" accept=".json,.csv" multiple style="display:none">
                     <button type="button" id="btnOshiCsvTemplate" class="btn-secondary" title="CSVテンプレートをダウンロード">テンプレート</button>
                     <button type="button" id="btnOshiExport" class="btn-secondary">📤 エクスポート</button>
-                    <button type="button" id="btnOpenThemeManager" class="btn-secondary" title="推しをまとめたテーマを管理">🎨 テーマ</button>
+                    <button type="button" id="btnOpenCollectionManager" class="btn-secondary" title="推しをまとめたコレクションを管理">🎨 コレクション</button>
                     <button type="button" id="btnOshiClearAll" class="btn-danger-outline btn-sm ml-auto" aria-label="すべての推しを削除">🗑️ 全削除</button>
                 </div>
                 <div class="oshi-table-search-row">
@@ -995,11 +995,11 @@
                            class="text-input" autocomplete="off">
                     <datalist id="groupDatalist"></datalist>
                 </div>
-                <div class="setting-group" id="oshiEditThemeGroup">
-                    <label>所属テーマ</label>
-                    <div id="oshiEditThemes" class="theme-check-list"></div>
-                    <p class="help-text" id="oshiEditThemesEmpty" style="display:none">
-                        テーマがまだありません。「推し一覧 &gt; 🎨 テーマ」から作成できます。
+                <div class="setting-group" id="oshiEditCollectionGroup">
+                    <label>所属コレクション</label>
+                    <div id="oshiEditCollections" class="collection-check-list"></div>
+                    <p class="help-text" id="oshiEditCollectionsEmpty" style="display:none">
+                        コレクションがまだありません。「推し一覧 &gt; 🎨 コレクション」から作成できます。
                     </p>
                 </div>
                 <div class="setting-group" id="oshiTagGroup">
@@ -1016,72 +1016,72 @@
         </form>
     </dialog>
 
-    <!-- Theme Manager -->
-    <dialog id="themeManagerModal" class="settings-modal theme-manager-modal">
+    <!-- Collection Manager -->
+    <dialog id="collectionManagerModal" class="settings-modal collection-manager-modal">
         <form method="dialog" class="settings-form">
             <div class="settings-header">
-                <h2 class="settings-title">テーマ管理</h2>
+                <h2 class="settings-title">コレクション管理</h2>
                 <p class="setting-description">
-                    推しをまとめた「テーマ」を作成すると、カレンダー上部のバーで表示を切り替えられます。
-                    テーマ単位でのファイルのエクスポート・インポートにも対応しています。
+                    推しをまとめた「コレクション」を作成すると、カレンダー上部のバーで表示を切り替えられます。
+                    コレクション単位でのファイルのエクスポート・インポートにも対応しています。
                 </p>
                 <div class="oshi-manager-toolbar">
-                    <button type="button" id="btnThemeCreate" class="btn-primary">＋ 新規作成</button>
-                    <button type="button" id="btnThemeImport" class="btn-secondary" title="テーマパッケージ（.json / .json.gz）をインポート">📥 インポート</button>
-                    <input type="file" id="inputThemeImport" accept=".json,.gz" style="display:none">
+                    <button type="button" id="btnCollectionCreate" class="btn-primary">＋ 新規作成</button>
+                    <button type="button" id="btnCollectionImport" class="btn-secondary" title="コレクションパッケージ（.json / .json.gz）をインポート">📥 インポート</button>
+                    <input type="file" id="inputCollectionImport" accept=".json,.gz" style="display:none">
                 </div>
             </div>
-            <div class="theme-manager-content">
-                <div id="themeManagerList" class="theme-list"></div>
-                <div id="themeManagerEmpty" class="oshi-empty-state" style="display:none">
-                    <p class="oshi-empty-state__title">まだテーマがありません</p>
+            <div class="collection-manager-content">
+                <div id="collectionManagerList" class="collection-list"></div>
+                <div id="collectionManagerEmpty" class="oshi-empty-state" style="display:none">
+                    <p class="oshi-empty-state__title">まだコレクションがありません</p>
                     <ol class="oshi-empty-state__steps">
-                        <li>「新規作成」でテーマ名を決める</li>
-                        <li>そのテーマに含める推しを選ぶ</li>
+                        <li>「新規作成」でコレクション名を決める</li>
+                        <li>そのコレクションに含める推しを選ぶ</li>
                         <li>カレンダー上部のバーで表示を切り替える</li>
                     </ol>
                 </div>
             </div>
             <div class="form-actions">
-                <button type="button" id="btnCloseThemeManager" class="btn-cancel">閉じる</button>
+                <button type="button" id="btnCloseCollectionManager" class="btn-cancel">閉じる</button>
             </div>
         </form>
     </dialog>
 
-    <!-- Theme Edit -->
-    <dialog id="themeEditModal" class="settings-modal theme-edit-modal">
+    <!-- Collection Edit -->
+    <dialog id="collectionEditModal" class="settings-modal collection-edit-modal">
         <form method="dialog" class="settings-form">
             <div class="settings-header">
-                <h2 class="settings-title" id="themeEditTitle">テーマを新規作成</h2>
+                <h2 class="settings-title" id="collectionEditTitle">コレクションを新規作成</h2>
             </div>
-            <div class="theme-edit-content">
-                <input type="hidden" id="themeEditId" value="">
+            <div class="collection-edit-content">
+                <input type="hidden" id="collectionEditId" value="">
                 <div class="setting-group">
-                    <label for="themeEditName">テーマ名 <span class="required-mark">*</span></label>
-                    <input type="text" id="themeEditName" class="text-input"
+                    <label for="collectionEditName">コレクション名 <span class="required-mark">*</span></label>
+                    <input type="text" id="collectionEditName" class="text-input"
                            placeholder="例: 2026春ツアー、声優グループ" maxlength="30" autocomplete="off">
                 </div>
                 <div class="setting-group">
-                    <label for="themeEditColor">テーマカラー</label>
+                    <label for="collectionEditColor">コレクションカラー</label>
                     <div class="color-input-group">
-                        <span class="color-chip" id="themeColorChip">
-                            <input type="color" id="themeColorPicker" tabindex="-1" aria-label="カラーピッカーを開く">
+                        <span class="color-chip" id="collectionColorChip">
+                            <input type="color" id="collectionColorPicker" tabindex="-1" aria-label="カラーピッカーを開く">
                         </span>
-                        <input type="text" id="themeEditColor" class="hex-input" value="#f472b6"
+                        <input type="text" id="collectionEditColor" class="hex-input" value="#f472b6"
                             placeholder="#rrggbb" maxlength="7" spellcheck="false" autocomplete="off">
                     </div>
                 </div>
                 <div class="setting-group">
-                    <label>このテーマに含める推し</label>
-                    <div id="themeEditOshiList" class="theme-check-list theme-check-list--scroll"></div>
-                    <p class="help-text" id="themeEditOshiEmpty" style="display:none">
+                    <label>このコレクションに含める推し</label>
+                    <div id="collectionEditOshiList" class="collection-check-list collection-check-list--scroll"></div>
+                    <p class="help-text" id="collectionEditOshiEmpty" style="display:none">
                         推しがまだ登録されていません。先に推しを追加してください。
                     </p>
                 </div>
             </div>
             <div class="form-actions">
-                <button type="button" id="btnThemeEditCancel" class="btn-cancel">キャンセル</button>
-                <button type="button" id="btnThemeEditSave" class="btn-primary">保存</button>
+                <button type="button" id="btnCollectionEditCancel" class="btn-cancel">キャンセル</button>
+                <button type="button" id="btnCollectionEditSave" class="btn-primary">保存</button>
             </div>
         </form>
     </dialog>

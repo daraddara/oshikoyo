@@ -7,7 +7,7 @@ setupTestEnvironment();
 const parseDateCode  = extractCode('function parseDateString(', '\nfunction ');
 const memorialCode   = extractCode('// --- Memorial Tag Logic ---', '// --- Tag Logic ---');
 const tagLogicCode   = extractCode('// --- Tag Logic ---', '// --- Tag UI ---');
-const themeCode      = extractCode('// --- Theme Logic ---', '// --- Memorial Tag Logic ---');
+const collectionCode      = extractCode('// --- Collection Logic ---', '// --- Memorial Tag Logic ---');
 
 /**
  * getTodayMemorialOshis / getEffectiveImagePool をテスト用に生成する
@@ -18,7 +18,7 @@ function makePhase3(mockAppSettings, fakeToday) {
     const code = `
         ${parseDateCode}
         ${tagLogicCode}
-        ${themeCode}
+        ${collectionCode}
         ${memorialCode}
         return { getTodayMemorialOshis, getEffectiveImagePool };
     `;

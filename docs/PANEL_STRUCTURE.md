@@ -1,7 +1,7 @@
 # 設定パネル構造リファレンス
 
 > **このファイルは自動生成です。編集しないでください。**  
-> 生成: `npm run gen-panels` / 最終更新: 2026-08-12 02:55 JST
+> 生成: `npm run gen-panels` / 最終更新: 2026-12-06 01:06 JST
 
 設定パネルはデスクトップ（`#settingsModal` 内の `#tabPanel*`）と
 モバイル（`#mobileSubPanel-*`）で独立した HTML 要素として並行存在します。
@@ -41,8 +41,8 @@ IDs:
 - `#btnResetLayout`
 - `#oshiCount`
 - `#btnOpenOshiManager`
-- `#themeCount`
-- `#btnOpenThemeManagerSettings`
+- `#collectionCount`
+- `#btnOpenCollectionManagerSettings`
 
 name 属性:
 - `startOfWeek`
@@ -52,8 +52,8 @@ name 属性:
 
 IDs:
 - `#btnMsResetLayout`
-- `#msThemeCount`
-- `#btnMsOpenThemeManager`
+- `#msCollectionCount`
+- `#btnMsOpenCollectionManager`
 - `#msHolidayLastSync`
 - `#msBtnSyncHolidays`
 

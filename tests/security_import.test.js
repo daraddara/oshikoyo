@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { extractCode, loadModule } from './test-utils.js';
 
 const codeBlocks = [
-    // validateImportedSettings は ensureOshiIds / normalizeThemes に依存する
-    extractCode('// --- Theme Logic ---', '// --- Memorial Tag Logic ---'),
+    // validateImportedSettings は ensureOshiIds / normalizeCollections に依存する
+    extractCode('// --- Collection Logic ---', '// --- Memorial Tag Logic ---'),
     extractCode('// Helper: Validate Imported Settings', '// --- Validation Logic End ---')
 ];
 
@@ -105,7 +105,7 @@ describe('Security: Import Settings Validation', () => {
             group: '',
             avatar: null,
         });
-        const { oshiList, themes, activeThemeId, activeThemeGroup, themesMigratedFromGroups, ...rest } = result;
+        const { oshiList, collections, activeCollectionId, activeCollectionGroup, ...rest } = result;
         expect(rest).toEqual({
             startOfWeek: input.startOfWeek,
             monthCount: input.monthCount,
@@ -116,64 +116,63 @@ describe('Security: Import Settings Validation', () => {
             mediaIntervalPreset: input.mediaIntervalPreset,
             layoutMode: input.layoutMode,
         });
-        expect(themes).toEqual([]);
-        expect(activeThemeId).toBeNull();
-        expect(activeThemeGroup).toBeNull();
-        expect(themesMigratedFromGroups).toBe(false);
+        expect(collections).toEqual([]);
+        expect(activeCollectionId).toBeNull();
+        expect(activeCollectionGroup).toBeNull();
     });
 
-    it('themes の存在しない推しID参照を除去する', () => {
+    it('collections の存在しない推しID参照を除去する', () => {
         const input = {
             oshiList: [{ id: 'os1', name: 'A', color: '#ff0000', memorial_dates: [], tags: [] }],
-            themes: [
-                { id: 'th1', name: 'テーマ1', color: '#f472b6', oshiIds: ['os1', 'os_missing'] },
-                { id: 'th2', name: '', color: '#f472b6', oshiIds: [] },  // 名前なしは除去
+            collections: [
+                { id: 'co1', name: 'コレクション1', color: '#f472b6', oshiIds: ['os1', 'os_missing'] },
+                { id: 'co2', name: '', color: '#f472b6', oshiIds: [] },  // 名前なしは除去
             ],
-            activeThemeId: 'th1',
+            activeCollectionId: 'co1',
         };
         const result = validateImportedSettings(input);
-        expect(result.themes).toHaveLength(1);
-        expect(result.themes[0].oshiIds).toEqual(['os1']);
-        expect(result.activeThemeId).toBe('th1');
+        expect(result.collections).toHaveLength(1);
+        expect(result.collections[0].oshiIds).toEqual(['os1']);
+        expect(result.activeCollectionId).toBe('co1');
     });
 
-    it('存在しないテーマを指す activeThemeId は null に落とす', () => {
+    it('存在しないコレクションを指す activeCollectionId は null に落とす', () => {
         const result = validateImportedSettings({
             oshiList: [],
-            themes: [],
-            activeThemeId: 'th_missing',
+            collections: [],
+            activeCollectionId: 'co_missing',
         });
-        expect(result.activeThemeId).toBeNull();
+        expect(result.activeCollectionId).toBeNull();
     });
 
-    it('選択中テーマ内に実在する activeThemeGroup は保持する', () => {
+    it('選択中コレクション内に実在する activeCollectionGroup は保持する', () => {
         const result = validateImportedSettings({
             oshiList: [{ id: 'os1', name: 'A', color: '#ff0000', memorial_dates: [], tags: [], group: '組織A' }],
-            themes: [{ id: 'th1', name: 'テーマ1', color: '#f472b6', oshiIds: ['os1'] }],
-            activeThemeId: 'th1',
-            activeThemeGroup: '組織A',
+            collections: [{ id: 'co1', name: 'コレクション1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeCollectionId: 'co1',
+            activeCollectionGroup: '組織A',
         });
-        expect(result.activeThemeGroup).toBe('組織A');
+        expect(result.activeCollectionGroup).toBe('組織A');
     });
 
-    it('テーマ内に存在しない activeThemeGroup は null に落とす', () => {
+    it('コレクション内に存在しない activeCollectionGroup は null に落とす', () => {
         const result = validateImportedSettings({
             oshiList: [{ id: 'os1', name: 'A', color: '#ff0000', memorial_dates: [], tags: [], group: '組織A' }],
-            themes: [{ id: 'th1', name: 'テーマ1', color: '#f472b6', oshiIds: ['os1'] }],
-            activeThemeId: 'th1',
-            activeThemeGroup: '組織Z',
+            collections: [{ id: 'co1', name: 'コレクション1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeCollectionId: 'co1',
+            activeCollectionGroup: '組織Z',
         });
-        expect(result.activeThemeGroup).toBeNull();
+        expect(result.activeCollectionGroup).toBeNull();
     });
 
-    it('テーマ未選択なら activeThemeGroup は null に落とす', () => {
+    it('コレクション未選択なら activeCollectionGroup は null に落とす', () => {
         const result = validateImportedSettings({
             oshiList: [{ id: 'os1', name: 'A', color: '#ff0000', memorial_dates: [], tags: [], group: '組織A' }],
-            themes: [{ id: 'th1', name: 'テーマ1', color: '#f472b6', oshiIds: ['os1'] }],
-            activeThemeId: null,
-            activeThemeGroup: '組織A',
+            collections: [{ id: 'co1', name: 'コレクション1', color: '#f472b6', oshiIds: ['os1'] }],
+            activeCollectionId: null,
+            activeCollectionGroup: '組織A',
         });
-        expect(result.activeThemeGroup).toBeNull();
+        expect(result.activeCollectionGroup).toBeNull();
     });
 
     it('should strip deprecated fanArtTag and emit tags array', () => {
