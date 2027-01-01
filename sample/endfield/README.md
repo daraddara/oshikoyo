@@ -1,6 +1,6 @@
-# endfield — エンドフィールド用データとツール
+# endfield — エンドフィールド用キャラクタデータ
 
-アークナイツ：エンドフィールドに関する、おしこよ向けのデータとツールの置き場。
+アークナイツ：エンドフィールドに関する、おしこよ向けのキャラクタデータの置き場。
 おしこよ本体とは独立しており、このフォルダの追加・更新で本体の動作は変わらない。
 Cloudflare Pages の配信で `https://oshikoyo.pages.dev/sample/endfield/` 以下として公開される。
 
@@ -8,32 +8,7 @@ Cloudflare Pages の配信で `https://oshikoyo.pages.dev/sample/endfield/` 以�
 
 | パス | 内容 |
 |---|---|
-| `data/stamp-tags.json` | 公式スタンプのタグ定義データ（ファイル名／SHA-256 → タグ） |
 | `data/characters.csv` | 推し（キャラクタ）定義データ。おしこよの推しインポートCSV形式 |
-| `stamp-converter/` | 公式スタンプの画像（またはZIP）を、タグ定義と照合して、おしこよの「画像＋タグパッケージ」（.json.gz）に変換するブラウザ完結ツール |
-
-## スタンプ変換ツールについて
-
-- 公開URL: `https://oshikoyo.pages.dev/sample/endfield/stamp-converter/`
-- 処理はすべて利用者のブラウザ内で行われ、画像が外部に送信されることはない。
-- 定義データは `../data/stamp-tags.json` を読み込む。定義の更新はこのJSONの差し替えだけでよい。
-- 生成された .json.gz には画像が含まれるため、共有・再配布は禁止。
-
-### 定義データの形式（data/stamp-tags.json）
-
-```json
-{
-  "name": "表示名",
-  "commonTags": ["全画像に付けるタグ"],
-  "sources": [{ "name": "配布セット名", "url": "公式が公開した配布ページのURL" }],
-  "items": [
-    { "file": "ファイル名.png", "sha256": "（任意）SHA-256", "tags": ["タグ1", "タグ2"] }
-  ]
-}
-```
-
-- 照合は SHA-256 → ファイル名の順。`tags` は最終形（キャラ名・所属組織などを展開済み）で書く。
-- `sources` は変換ツールの画面に「公式配布ページからダウンロード」リンクとして表示される。
 
 ## 推し定義データ（data/characters.csv）
 
