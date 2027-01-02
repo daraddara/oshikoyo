@@ -8,7 +8,6 @@ Cloudflare Pages の配信で `https://oshikoyo.pages.dev/sample/endfield/` 以�
 
 | パス | 内容 |
 |---|---|
-| `index.html` | 案内ページ（キャラクタデータと変換ツールへのリンク） |
 | `data/stamp-tags.json` | 公式スタンプのタグ定義データ（ファイル名／SHA-256 → タグ） |
 | `data/characters.csv` | 推し（キャラクタ）定義データ。おしこよの推しインポートCSV形式 |
 | `stamp-converter/` | 公式スタンプの画像（またはZIP）を、タグ定義と照合して、おしこよの「画像＋タグパッケージ」（.json.gz）に変換するブラウザ完結ツール |
