@@ -8,6 +8,7 @@ Cloudflare Pages の配信で `https://oshikoyo.pages.dev/sample/endfield/` 以�
 
 | パス | 内容 |
 |---|---|
+| `index.html` | 案内ページ（characters.csv の入手案内と使い方） |
 | `data/characters.csv` | 推し（キャラクタ）定義データ。おしこよの推しインポートCSV形式 |
 
 ## 推し定義データ（data/characters.csv）
